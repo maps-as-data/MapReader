@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import pickle
@@ -454,6 +455,47 @@ def test_deepsolo_to_csv_errors(runner_run_all, tmp_path, mock_response):
     runner.patch_predictions = {}
     with pytest.raises(ValueError, match="No patch predictions found"):
         runner.to_csv(tmp_path)
+
+
+def test_deepsolo_to_iiif_annotations(runner_run_all, tmp_path, mock_response):
+    runner = runner_run_all
+    _ = runner.convert_to_parent_pixel_bounds()
+    runner.parent_df["iiif_image_id"] = "https://example.com/iiif/2/mapreader_text"
+    runner.to_iiif_annotations(f"{tmp_path}/text_annotations.json")
+    assert os.path.exists(f"{tmp_path}/text_annotations.json")
+
+    with open(f"{tmp_path}/text_annotations.json") as f:
+        annotations = json.load(f)
+    assert isinstance(annotations, list)
+    assert len(annotations)
+
+    annotation = annotations[0]
+    assert annotation["motivation"] == "supplementing"
+    assert annotation["body"]["type"] == "TextualBody"
+    assert "value" in annotation["body"]
+    assert "score" in annotation["body"]
+    assert "patch_id" in annotation["body"]
+    assert (
+        annotation["target"]["source"]["id"]
+        == "https://example.com/iiif/2/mapreader_text"
+    )
+    assert annotation["target"]["selector"]["type"] == "SvgSelector"
+
+
+def test_deepsolo_to_iiif_annotations_no_parent_predictions_error(
+    runner_run_all, tmp_path
+):
+    runner = runner_run_all
+    runner.parent_predictions = {}
+    with pytest.raises(ValueError, match="No parent predictions found"):
+        runner.to_iiif_annotations(f"{tmp_path}/text_annotations.json")
+
+
+def test_deepsolo_to_iiif_annotations_missing_column_error(runner_run_all, tmp_path):
+    runner = runner_run_all
+    _ = runner.convert_to_parent_pixel_bounds()
+    with pytest.raises(ValueError, match="iiif_image_id"):
+        runner.to_iiif_annotations(f"{tmp_path}/text_annotations.json")
 
 
 def test_deepsolo_load_patch_predictions(runner_run_all, tmp_path):
