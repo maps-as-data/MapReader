@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -381,6 +382,57 @@ def test_infer_models_by_string(inputs, infer_inputs):
         classifier.initialize_scheduler()
         classifier.load_dataset(infer_inputs, set_name="infer")
         classifier.inference("infer")
+
+
+def test_infer_to_iiif_annotations(inputs, infer_inputs, tmp_path):
+    annots, dataloaders = inputs
+    classifier = ClassifierContainer(
+        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders
+    )
+    classifier.add_loss_fn()
+    classifier.initialize_optimizer()
+    classifier.initialize_scheduler()
+
+    infer_inputs.patch_df["parent_id"] = "parent.png"
+    infer_inputs.patch_df["pixel_bounds"] = [(0, 0, 100, 100)]
+    classifier.load_dataset(infer_inputs, set_name="infer")
+    classifier.inference("infer")
+
+    parent_df = pd.DataFrame(
+        {"iiif_image_id": ["https://example.com/iiif/2/parent"]},
+        index=["parent.png"],
+    )
+    classifier.to_iiif_annotations("infer", parent_df, f"{tmp_path}/out.json")
+    assert os.path.exists(f"{tmp_path}/out.json")
+
+    with open(f"{tmp_path}/out.json") as f:
+        annotations = json.load(f)
+    assert isinstance(annotations, list)
+    assert len(annotations) == 1
+
+    annotation = annotations[0]
+    assert annotation["motivation"] == "classifying"
+    assert annotation["body"]["type"] == "TextualBody"
+    assert annotation["body"]["value"] in annots.labels_map.values()
+    assert "score" in annotation["body"]
+    assert annotation["target"]["source"]["id"] == "https://example.com/iiif/2/parent"
+    assert annotation["target"]["selector"]["type"] == "SvgSelector"
+
+
+def test_infer_to_iiif_annotations_missing_column_error(inputs, infer_inputs, tmp_path):
+    annots, dataloaders = inputs
+    classifier = ClassifierContainer(
+        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders
+    )
+    classifier.add_loss_fn()
+    classifier.initialize_optimizer()
+    classifier.initialize_scheduler()
+    classifier.load_dataset(infer_inputs, set_name="infer")
+    classifier.inference("infer")
+
+    parent_df = pd.DataFrame(index=["parent.png"])
+    with pytest.raises(ValueError, match="iiif_image_id"):
+        classifier.to_iiif_annotations("infer", parent_df, f"{tmp_path}/out.json")
 
 
 @pytest.mark.dependency(depends=["hf_models"], scope="session")

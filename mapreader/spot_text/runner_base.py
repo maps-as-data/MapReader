@@ -17,6 +17,7 @@ from shapely.strtree import STRtree
 from tqdm.auto import tqdm
 
 from mapreader import MapImages
+from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
 
 from .dataclasses import GeoPrediction, ParentPrediction, PatchPrediction
@@ -631,6 +632,53 @@ class DetRunner:
                     geo_df["geometry"].to_crs("27700").centroid.to_crs(geo_df.crs)
                 )
             geo_df.to_csv(f"{path_save}/geo_predictions.csv")
+
+    def to_iiif_annotations(
+        self,
+        path_save: str | pathlib.Path,
+    ) -> None:
+        """Save the parent predictions as a list of W3C Web Annotations linked to the source IIIF Image Service.
+
+        Predictions must be in pixel coordinates!
+
+        Parameters
+        ----------
+        path_save : str | pathlib.Path
+            Path to save the JSON file.
+        """
+        if self.parent_predictions == {}:
+            raise ValueError(
+                "[ERROR] No parent predictions found. Run `convert_to_parent_pixel_bounds` first."
+            )
+
+        if "iiif_image_id" not in self.parent_df.columns:
+            raise ValueError(
+                "[ERROR] `parent_df` does not have an 'iiif_image_id' column. "
+                "Run `add_metadata` using a metadata file containing this column."
+            )
+
+        annotations = []
+        for parent_id, predictions in self.parent_predictions.items():
+            iiif_image_id = self.parent_df.loc[parent_id, "iiif_image_id"]
+            for instance in predictions:
+                body = {
+                    "value": instance.text,
+                    "score": instance.score,
+                    "patch_id": instance.patch_id,
+                    "line": list(instance.pixel_line.coords)
+                    if instance.pixel_line is not None
+                    else None,
+                }
+                annotations.append(
+                    build_web_annotation(
+                        polygon=instance.pixel_geometry,
+                        iiif_image_id=iiif_image_id,
+                        body=body,
+                        motivation="supplementing",
+                    )
+                )
+
+        save_web_annotations(annotations, path_save)
 
     def show_predictions(
         self,
