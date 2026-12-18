@@ -12,7 +12,7 @@ try:
     import wordspotter  # noqa
 except ImportError:
     raise ImportError(
-        "[ERROR] Please install ToponymExtractor (WordSpotter) from the following link: https://github.com/maps-as-data/ToponymExtractor"
+        "[ERROR] Please install Self-Sequencer (WordSpotter) from the following link: https://github.com/maps-as-data/Self-Sequencer"
     )
 
 import geopandas as gpd
