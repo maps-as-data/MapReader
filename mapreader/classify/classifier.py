@@ -14,14 +14,18 @@ from typing import Any
 import joblib
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from matplotlib.ticker import MaxNLocator
+from shapely import box
 from sklearn.metrics import precision_recall_fscore_support, roc_auc_score
 from torch import optim
 from torch.utils.data import DataLoader, Sampler
 from torchinfo import summary
 from torchvision import models
+
+from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
 
 from .datasets import PatchDataset
 
@@ -152,7 +156,10 @@ class ClassifierContainer:
             elif isinstance(model, str):
                 if huggingface:
                     try:
-                        from transformers import AutoModelForImageClassification, AutoImageProcessor
+                        from transformers import (
+                            AutoImageProcessor,
+                            AutoModelForImageClassification,
+                        )
                     except ImportError:
                         raise ImportError(
                             "Hugging Face models require the 'transformers' library: 'pip install transformers'."
@@ -160,9 +167,7 @@ class ClassifierContainer:
                     print(f"[INFO] Initializing Hugging Face model: {model}")
                     num_labels = len(self.labels_map)
                     self.model = AutoModelForImageClassification.from_pretrained(
-                        model,
-                        num_labels=num_labels,
-                        ignore_mismatched_sizes=True
+                        model, num_labels=num_labels, ignore_mismatched_sizes=True
                     ).to(self.device)
                     hf_processor = AutoImageProcessor.from_pretrained(model)
                     size = getattr(hf_processor, "size", {})
@@ -590,7 +595,11 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
             col_names = ["output_size", "output_size", "num_params"]
 
         model_summary = summary(
-            self.model, input_size=input_size, col_names=col_names, device=self.device, **kwargs
+            self.model,
+            input_size=input_size,
+            col_names=col_names,
+            device=self.device,
+            **kwargs,
         )
         print(model_summary)
 
@@ -1676,6 +1685,65 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
             save_path = f"{set_name}_predictions_patch_df.csv"
         patch_df.to_csv(save_path, sep=delimiter)
         print(f"[INFO] Saved predictions to {save_path}.")
+
+    def to_iiif_annotations(
+        self,
+        set_name: str,
+        parent_df: pd.DataFrame,
+        path_save: str,
+    ) -> None:
+        """Save the patch classification predictions as a list of W3C Web Annotations linked to the source IIIF Image Service.
+
+        Parameters
+        ----------
+        set_name : str
+            The name of the dataset to get predictions for.
+        parent_df : pd.DataFrame
+            Parent dataframe containing the ``iiif_image_id`` column.
+        path_save : str
+            Path to save the JSON file.
+        """
+        if set_name not in self.dataloaders.keys():
+            raise ValueError(
+                f"[ERROR] ``set_name`` must be one of {list(self.dataloaders.keys())}."
+            )
+
+        if "iiif_image_id" not in parent_df.columns:
+            raise ValueError(
+                "[ERROR] `parent_df` does not have an 'iiif_image_id' column. "
+                "Run `add_metadata` using a metadata file containing this column."
+            )
+
+        patch_df = self.dataloaders[set_name].dataset.patch_df
+        patch_df["predicted_label"] = self.pred_label
+        patch_df["pred"] = self.pred_label_indices
+        patch_df["conf"] = np.array(self.pred_conf).max(axis=1)
+
+        if (
+            "parent_id" not in patch_df.columns
+            or "pixel_bounds" not in patch_df.columns
+        ):
+            raise ValueError(
+                "[ERROR] `patch_df` must have 'parent_id' and 'pixel_bounds' columns."
+            )
+
+        annotations = []
+        for _, row in patch_df.iterrows():
+            iiif_image_id = parent_df.loc[row["parent_id"], "iiif_image_id"]
+            body = {
+                "value": row["predicted_label"],
+                "score": row["conf"],
+            }
+            annotations.append(
+                build_web_annotation(
+                    polygon=box(*row["pixel_bounds"]),
+                    iiif_image_id=iiif_image_id,
+                    body=body,
+                    motivation="classifying",
+                )
+            )
+
+        save_web_annotations(annotations, path_save)
 
     def load_dataset(
         self,

@@ -148,7 +148,7 @@ class IIIFDownloader:
                 )
         iiif_uri = iiif_obj.id
 
-        metadata = pd.DataFrame(columns=["name", "id", "iiif_uri"])
+        metadata_cols = ["name", "id", "iiif_uri", "iiif_image_id"]
         for annot in tqdm(iiif_obj.collect_annotations()):
             if not isinstance(annot, GeoreferenceAnnotation3):
                 print(
@@ -164,9 +164,12 @@ class IIIFDownloader:
                     "[ERROR] Only first order polynomial transformations are currently supported"
                 )
 
+            # Get the IIIF Image id
+            iiif_image_id = annot.target["source"]["id"]
+
             # Get filename
             # host, prefix, identifier
-            id = annot.resource["service"]["id"] if annot.id is None else annot.id
+            id = iiif_image_id if annot.id is None else annot.id
             fname = ".".join(id.removeprefix("https://").split("/")[2:])
 
             if not os.path.exists(path_save):
@@ -260,8 +263,27 @@ class IIIFDownloader:
             ) as dst:
                 dst.write(masked_image)
 
-            metadata.loc[len(metadata)] = [f"{fname}_masked.tif", fname, iiif_obj.id]
-            metadata.to_csv(f"{path_save}/metadata.csv")
+            metadata_dict = {
+                "name": f"{fname}_masked.tif",
+                "id": fname,
+                "iiif_uri": iiif_obj.id,
+                "iiif_image_id": iiif_image_id,
+            }
+            new_metadata_df = pd.DataFrame.from_dict(metadata_dict, orient="index").T
+
+            metadata_path = f"{path_save}/metadata.csv"
+            if os.path.exists(metadata_path):
+                existing_metadata_df = pd.read_csv(metadata_path, index_col=0)
+                metadata_df = pd.concat(
+                    [existing_metadata_df, new_metadata_df], ignore_index=True
+                )
+                metadata_df = metadata_df.loc[
+                    metadata_df.astype(str).drop_duplicates(subset=metadata_cols).index
+                ]
+            else:
+                metadata_df = new_metadata_df
+
+            metadata_df.to_csv(metadata_path)
 
     def save_maps(
         self,
@@ -317,11 +339,17 @@ class IIIFDownloader:
                 )
         iiif_uri = iiif_obj.id
 
-        metadata = pd.DataFrame(columns=["filename", "iiif_uri"])
+        metadata_cols = ["filename", "iiif_uri", "iiif_image_id"]
         for annot in tqdm(iiif_obj.collect_annotations()):
+            # Get the IIIF Image id
+            if isinstance(iiif_obj, IIIFPresentation3):
+                iiif_image_id = annot.target["source"]["id"]
+            else:
+                iiif_image_id = annot.resource["service"]["id"]
+
             # Get filename
             # host, prefix, identifier
-            id = annot.resource["service"]["id"] if annot.id is None else annot.id
+            id = iiif_image_id if annot.id is None else annot.id
             fname = ".".join(id.removeprefix("https://").split("/")[2:])
 
             if not os.path.exists(path_save):
@@ -330,7 +358,11 @@ class IIIFDownloader:
                 print(f"[INFO] '{fname}' already exists. Skipping download.")
                 continue
 
-            metadata.loc[len(metadata)] = [fname, iiif_obj.id]
+            metadata_dict = {
+                "filename": fname,
+                "iiif_uri": iiif_obj.id,
+                "iiif_image_id": iiif_image_id,
+            }
 
             # Download image
             image = self.download_image(iiif_version, annot)
@@ -370,7 +402,21 @@ class IIIFDownloader:
                     masked_image = Image.fromarray(image_array)
                     masked_image.save(f"{path_save}/{fname}_masked.png")
 
-            metadata.to_csv(f"{path_save}/metadata.csv")
+            new_metadata_df = pd.DataFrame.from_dict(metadata_dict, orient="index").T
+
+            metadata_path = f"{path_save}/metadata.csv"
+            if os.path.exists(metadata_path):
+                existing_metadata_df = pd.read_csv(metadata_path, index_col=0)
+                metadata_df = pd.concat(
+                    [existing_metadata_df, new_metadata_df], ignore_index=True
+                )
+                metadata_df = metadata_df.loc[
+                    metadata_df.astype(str).drop_duplicates(subset=metadata_cols).index
+                ]
+            else:
+                metadata_df = new_metadata_df
+
+            metadata_df.to_csv(metadata_path)
 
     def download_image(iiif, iiif_version, annot):
         image_url = annot.get_image_url()

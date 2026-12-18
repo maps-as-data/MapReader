@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import pandas as pd
 import piffle.load_iiif
 import pytest
 import rasterio
@@ -138,6 +139,12 @@ def test_save_georeferenced_maps(tmp_path, mock_get_manifest, mock_download_imag
     for file in files:
         with rasterio.open(tmp_path / file) as src:
             assert src.crs.to_epsg() == 4326
+    metadata = pd.read_csv(tmp_path / "metadata.csv")
+    assert "iiif_image_id" in metadata.columns
+    assert set(metadata["iiif_image_id"]) == {
+        "https://dlc.services/iiif-img/7/4/26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+        "https://dlc.services/iiif-img/7/4/e76da87d-0c22-4e59-b161-4119b1d87deb",
+    }
 
 
 def test_save_georeferenced_map_from_str(
@@ -162,6 +169,12 @@ def test_save_georeferenced_map_from_str(
     for file in files:
         with rasterio.open(tmp_path / file) as src:
             assert src.crs.to_epsg() == 4326
+    metadata = pd.read_csv(tmp_path / "metadata.csv")
+    assert "iiif_image_id" in metadata.columns
+    assert set(metadata["iiif_image_id"]) == {
+        "https://dlc.services/iiif-img/7/4/26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+        "https://dlc.services/iiif-img/7/4/e76da87d-0c22-4e59-b161-4119b1d87deb",
+    }
 
 
 # def test_save_georeferenced_map_value_error(
@@ -202,6 +215,14 @@ def test_save_maps(tmp_path, mock_download_image, mock_get_manifest):
         "bb4029969eeff948.png",
     ]
     assert all([file in os.listdir(tmp_path) for file in files])
+    metadata = pd.read_csv(tmp_path / "metadata.csv")
+    assert "iiif_image_id" in metadata.columns
+    assert set(metadata["iiif_image_id"]) == {
+        "https://dlc.services/iiif-img/7/4/26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+        "https://dlc.services/iiif-img/7/4/e76da87d-0c22-4e59-b161-4119b1d87deb",
+        "https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000031927:00003_1927-0001",
+        "https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000031927:00003_1927-0002",
+    }
 
 
 def test_save_map_from_str(tmp_path, mock_download_image, mock_get_manifest):

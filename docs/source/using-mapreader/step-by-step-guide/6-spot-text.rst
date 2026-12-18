@@ -331,6 +331,23 @@ This will create a folder called "my_preds" and save the patch, parent and geore
 
 As above, you can use the ``centroid=True`` argument to save the centroid of the bounding box instead of the full polygon.
 
+Saving to IIIF Web Annotations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your predictions as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
+
+This is done using the ``to_iiif_annotations`` method:
+
+.. code-block:: python
+
+    _ = my_runner.convert_to_parent_pixel_bounds()
+    my_runner.to_iiif_annotations("iiif_text_preds.json")
+
+This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
+Each annotation's ``target`` links back to the source IIIF image service, so the output can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
+
+.. TODO:: Link to Allmaps example here.
+
 
 Loading
 -------

@@ -149,6 +149,23 @@ e.g. to save your predictions on the "infer" dataset:
     my_classifier.save_predictions(set_name="infer")
 
 
+Saving to IIIF Web Annotations
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your patch classification predictions as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
+
+This is done using the ``to_iiif_annotations`` method, which takes the name of the dataset to save predictions for and your ``parent_df``:
+
+.. code-block:: python
+
+    my_classifier.to_iiif_annotations("infer", parent_df, "iiif_patch_preds.json")
+
+This will save a JSON file containing one annotation per patch, with the patch's pixel bounds (relative to its parent image) as the polygon and the predicted label and confidence score in the annotation body.
+This can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
+
+.. TODO:: Link to Allmaps example docs here.
+
+
 Add predictions to metadata and save
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
