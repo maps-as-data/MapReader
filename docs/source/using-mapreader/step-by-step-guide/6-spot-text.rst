@@ -6,7 +6,7 @@ MapReader implements four frameworks for spotting text on maps:
 - ``DPTextDETRRunner`` - This is used to detect text on maps using `DPTextDETR <https://github.com/ymy-k/DPText-DETR/tree/main>`__ and outputs bounding boxes and scores.
 - ``DeepSoloRunner`` - This is used to detect and recognize text on maps using `DeepSolo <https://github.com/ViTAE-Transformer/DeepSolo/tree/main>`__ and outputs bounding boxes, center lines, text and scores.
 - ``MapTextPipeline`` - This is used to detect and recognize text on maps using `MapTextPipeline <https://github.com/yyyyyxie/MapTextPipeline>`__ and outputs bounding boxes, center lines, text and scores.
-- ``WordSpotterRunner`` - This is used to detect and recognize text on maps using `WordSpotter <https://github.com/maps-as-data/ToponymExtractor>`__ (part of the ToponymExtractor pipeline) and outputs bounding boxes, center lines, text and scores.
+- ``WordSpotterRunner`` - This is used to detect and recognize text on maps using `WordSpotter <https://github.com/maps-as-data/Self-Sequencer>`__ (part of the Self-Sequencer pipeline) and outputs bounding boxes, center lines, text and scores.
 
 We recommend using the ``MapTextPipeline`` for most use cases as it has been used to train a model on a sample of David Rumsey maps and so should work best for map text spotting.
 
@@ -22,7 +22,7 @@ Assuming your installation is successful, you will have installed the following:
 - DPTextDETR - Our fork for DPText-DETR is available `here <https://github.com/rwood-97/DPText-DETR>`__.
 - DeepSolo - Our fork for DeepSolo is available `here <https://github.com/rwood-97/DeepSolo>`__
 - MapTextPipeline - Our fork for MapTextPipeline is available `here <https://github.com/rwood-97/MapTextPipeline>`__
-- WordSpotter - This is available through the ToponymExtractor pipeline. Our fork for ToponymExtractor is available `here <https://github.com/maps-as-data/ToponymExtractor>`__
+- WordSpotter - This is available through the Self-Sequencer pipeline. Our fork for Self-Sequencer is available `here <https://github.com/maps-as-data/Self-Sequencer>`__
 
 Advice for patch size
 ---------------------
@@ -60,9 +60,9 @@ e.g. for the ``MapTextRunner``, if you choose the "ViTAEv2_S/rumsey/final_rumsey
 
 For ``WordSpotterRunner``:
 
-- Both the config file and weights file should be downloaded from the `ToponymExtractor repo <https://github.com/maps-as-data/ToponymExtractor>`__ (links to the download are in the README).
+- Both the config file and weights file should be downloaded from the `Self-Sequencer repo <https://github.com/maps-as-data/Self-Sequencer>`__ (links to the download are in the README).
 
-e.g. for the ``WordSpotterRunner``, you will need the config file ("config_96voc.yaml") and corresponding weights file ("model.pth") from the `Models` download linked on the ToponymExtractor repo.
+e.g. for the ``WordSpotterRunner``, you will need the config file ("config_96voc.yaml") and corresponding weights file ("model.pth") from the `Models` download linked on the Self-Sequencer repo.
 
 For the DPTextDETRRunner, use:
 

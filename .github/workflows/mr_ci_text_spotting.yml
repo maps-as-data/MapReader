@@ -64,7 +64,7 @@ jobs:
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/DeepSolo.git'
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/DPText-DETR.git'
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/MapTextPipeline.git'
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/ToponymExtractor.git#subdirectory=WordSpotter' # install the wordspotter package
+          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter' # install the wordspotter package
 
       - name: Clone DPText-DETR
         run: |
