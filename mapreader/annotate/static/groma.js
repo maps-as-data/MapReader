@@ -14,6 +14,9 @@ const KEYS_HELP = [
   ["n", "next uncertain patch"],
   ["arrows", "move focus"],
   ["0 / \u232b", "clear label"],
+  ["u", "mark unsure / not unsure"],
+  ["c", "write a note"],
+  ["e", "pin as codebook example"],
   ["z", "undo"],
   ["f", "fit sheet"],
   ["h", "hide/show overlay"],
@@ -68,6 +71,11 @@ function render({ model, el }) {
   const stage = h("div", { class: "groma-stage" }, canvas);
   const focusImg = h("img", { class: "groma-focus-img", alt: "" });
   const focusInfo = h("div", { class: "groma-focus-info" });
+  const unsureButton = h("button", { class: "groma-btn groma-unsure", title: "Mark as unsure (u)" }, "? Unsure");
+  const noteBox = h("textarea", { class: "groma-note", rows: "2", placeholder: "Note (c), e.g. why this label" });
+  const focusTools = h("div", { class: "groma-focus-tools" }, unsureButton, noteBox);
+  const codebook = h("details", { class: "groma-codebook", open: "" });
+  const toast = h("div", { class: "groma-toast" });
   const stats = h("div", { class: "groma-stats" });
   const help = h(
     "details",
@@ -78,12 +86,13 @@ function render({ model, el }) {
   const side = h(
     "aside",
     { class: "groma-side" },
-    h("div", { class: "groma-focus" }, focusImg, focusInfo),
+    h("div", { class: "groma-focus" }, focusImg, focusInfo, focusTools),
     stats,
+    codebook,
     help,
   );
   const progress = h("div", { class: "groma-progress" });
-  root.append(bar, h("div", { class: "groma-main" }, stage, side), progress);
+  root.append(bar, h("div", { class: "groma-main" }, stage, side), progress, toast);
   el.append(root);
 
   // ---- view state -----------------------------------------------------
@@ -170,6 +179,8 @@ function render({ model, el }) {
     const labels = get("_cell_labels");
     const sources = get("_cell_sources");
     const suggestions = get("_cell_suggestions");
+    const flags = get("_cell_flags");
+    const notes = get("_cell_notes");
     const thr = get("threshold");
     const suggest = get("mode") === "suggest";
     const focus = get("_focus");
@@ -208,6 +219,33 @@ function render({ model, el }) {
           ctx.strokeRect(x + 1.5, y + 1.5, w - 3, hh - 3);
           ctx.setLineDash([]);
         }
+      }
+      if (flags[i]) {
+        // "unsure": a question mark badge (a dot when zoomed out)
+        const r = Math.max(2.5, Math.min(8, w / 6));
+        const cx = x + w - r - 2;
+        const cy = y + r + 2;
+        ctx.fillStyle = "#111111";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+        ctx.fill();
+        if (r >= 6) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `bold ${Math.round(r * 1.5)}px system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("?", cx, cy + 0.5);
+        }
+      }
+      if (notes[i] && w > 10) {
+        // a note: folded corner at the bottom right
+        const f = Math.min(10, w / 4);
+        ctx.fillStyle = "rgba(17,17,17,0.75)";
+        ctx.beginPath();
+        ctx.moveTo(x + w, y + hh - f);
+        ctx.lineTo(x + w, y + hh);
+        ctx.lineTo(x + w - f, y + hh);
+        ctx.fill();
       }
       if (w > 24) {
         ctx.strokeStyle = "rgba(40,30,20,0.1)";
@@ -330,6 +368,10 @@ function render({ model, el }) {
       rows.push(h("div", { class: "groma-muted" }, "Click a patch, or press n."));
     }
     focusInfo.replaceChildren(...rows);
+    focusTools.style.display = info.id ? "" : "none";
+    unsureButton.classList.toggle("on", !!info.unsure);
+    if (document.activeElement !== noteBox) noteBox.value = info.note || "";
+    renderCodebook(lbl >= 0 ? lbl : info.suggested !== undefined ? labels.indexOf(info.suggested) : -1);
 
     const st = get("_stats");
     const suggest = get("mode") === "suggest";
@@ -354,6 +396,42 @@ function render({ model, el }) {
       h("div", { class: "groma-progress-human", style: `width:${human}%` }),
       h("div", { class: "groma-progress-accepted", style: `width:${accepted}%` }),
     );
+  }
+
+  function renderCodebook(current) {
+    const entries = get("_codebook");
+    const labels = get("labels");
+    const colours = get("colours");
+    const filled = entries.some((e) => e.description || e.examples.length);
+    codebook.replaceChildren(
+      h("summary", {}, "Codebook"),
+      ...(filled
+        ? labels.map((label, i) =>
+            h(
+              "div",
+              { class: `groma-entry${i === current ? " on" : ""}` },
+              h("div", { class: "groma-entry-head" },
+                h("span", { class: "groma-swatch", style: `background:${colours[i]}` }), h("b", {}, label)),
+              entries[i].description ? h("div", { class: "groma-entry-text" }, entries[i].description) : "",
+              h(
+                "div",
+                { class: "groma-examples" },
+                ...entries[i].examples.map((ex) =>
+                  h("img", { src: ex.thumb, title: `${ex.id} (click to show)`, onclick: () => model.send({ kind: "goto", id: ex.id }) }),
+                ),
+              ),
+            ),
+          )
+        : [h("div", { class: "groma-muted" }, "No definitions yet. Pass codebook= to Groma, or pin examples with e.")]),
+    );
+  }
+
+  let toastTimer = 0;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("on"), 2600);
   }
 
   // ---- actions --------------------------------------------------------
@@ -390,6 +468,20 @@ function render({ model, el }) {
     if (!cells_.length) return;
     model.send({ kind: "accept", cells: cells_ });
     afterAction(cells_);
+  }
+
+  function sendFlag() {
+    const cells_ = targets();
+    if (!cells_.length) return;
+    model.send({ kind: "flag", cells: cells_ });
+    afterAction(cells_);
+  }
+
+  function saveNote() {
+    const focus = get("_focus");
+    if (focus >= 0 && noteBox.value !== (get("_focus_info").note || "")) {
+      model.send({ kind: "note", cell: focus, text: noteBox.value });
+    }
   }
 
   function focusCell(i) {
@@ -484,6 +576,16 @@ function render({ model, el }) {
   );
 
   root.addEventListener("keydown", (e) => {
+    if (e.target === noteBox) {
+      // Enter saves the note and returns to the map; shift-Enter adds a line
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Escape") {
+        e.preventDefault();
+        saveNote();
+        root.focus({ preventScroll: true });
+      }
+      e.stopPropagation();
+      return;
+    }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.ctrlKey || e.metaKey) return;
     const labels = get("labels");
@@ -493,6 +595,9 @@ function render({ model, el }) {
     else if (e.key === "a") sendAccept(targets());
     else if (e.key === "A") sendAccept(cellsInView());
     else if (e.key === "n") model.send({ kind: "next" });
+    else if (e.key === "u") sendFlag();
+    else if (e.key === "c" && get("_focus") >= 0) noteBox.focus();
+    else if (e.key === "e" && get("_focus") >= 0) model.send({ kind: "example", cell: get("_focus") });
     else if (e.key === "z") model.send({ kind: "undo" });
     else if (e.key === "f") { fit(); redraw(); }
     else if (e.key === "h") { overlay = !overlay; redraw(); }
@@ -522,6 +627,11 @@ function render({ model, el }) {
   acceptView.addEventListener("click", () => sendAccept(cellsInView()));
   nextButton.addEventListener("click", () => model.send({ kind: "next" }));
   undoButton.addEventListener("click", () => model.send({ kind: "undo" }));
+  unsureButton.addEventListener("click", () => {
+    const focus = get("_focus");
+    if (focus >= 0) model.send({ kind: "flag", cells: [focus] });
+  });
+  noteBox.addEventListener("blur", saveNote);
 
   // ---- model changes ----------------------------------------------------
   function loadOverview() {
@@ -533,8 +643,9 @@ function render({ model, el }) {
   }
 
   function onCustom(msg) {
-    if (msg.kind === "undone" && msg.cells.length) {
-      // bring back what undo changed: reselect it and pan to it if off screen
+    if (msg.kind === "toast") showToast(msg.text);
+    if (msg.kind === "reveal" && msg.cells.length) {
+      // show patches (e.g. what undo changed): reselect them, pan if off screen
       selection = new Set(msg.cells.length > 1 ? msg.cells : []);
       const visible = new Set(cellsInView());
       if (!msg.cells.some((i) => visible.has(i))) centreOn(msg.cells[0]);
@@ -548,6 +659,9 @@ function render({ model, el }) {
     "change:_cells": () => { selection.clear(); redraw(); },
     "change:_cell_labels": redraw,
     "change:_cell_suggestions": redraw,
+    "change:_cell_flags": redraw,
+    "change:_cell_notes": redraw,
+    "change:_codebook": renderSide,
     "change:_focus": () => { renderSide(); redraw(); },
     "change:_focus_image": renderSide,
     "change:_focus_info": renderSide,

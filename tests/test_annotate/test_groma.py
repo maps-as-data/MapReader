@@ -150,6 +150,8 @@ def test_label_and_save(groma):
         "confidence",
         "model_version",
         "annotated_at",
+        "flag",
+        "note",
     ]
     assert saved.loc[first, "label"] == "red"
 
@@ -298,7 +300,7 @@ def test_get_labelled_data(groma):
     groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, ids), "label": 1}, []
     )
-    labelled = groma.get_labelled_data(index_labels=True, provenance=False)
+    labelled = groma.get_labelled_data(index_labels=True, provenance=False, notes=False)
     assert list(labelled.columns) == [
         "label",
         "image_path",
@@ -307,7 +309,9 @@ def test_get_labelled_data(groma):
     ]
     assert (labelled["label"] == 1).all()
     assert list(
-        groma.get_labelled_data(include_paths=False, provenance=False).columns
+        groma.get_labelled_data(
+            include_paths=False, provenance=False, notes=False
+        ).columns
     ) == [
         "label",
         "parent_id",
@@ -345,10 +349,145 @@ def test_undo_brings_back_patches(groma):
     # undoing one patch focuses it again
     groma.undo()
     assert groma._view._focus == single[0]
-    assert sent[-1] == {"kind": "undone", "cells": single}
+    assert sent[-1] == {"kind": "reveal", "cells": single}
 
     # undoing a painted selection focuses its first patch and reselects them all
     groma.undo()
     assert groma._view._focus == min(painted)
-    assert sent[-1] == {"kind": "undone", "cells": sorted(painted)}
+    assert sent[-1] == {"kind": "reveal", "cells": sorted(painted)}
     assert groma._view._stats["labelled"] == 0
+
+
+def test_unsure(groma):
+    ids = list(groma.patch_df.index[:2])
+    groma._on_custom_msg(None, {"kind": "flag", "cells": cells(groma, ids)}, [])
+    assert (groma.patch_df.loc[ids, "flag"] == "unsure").all()
+    assert groma._view._stats["unsure"] == 2
+    assert sum(groma._view._cell_flags) == 2
+    # "next" skips patches marked unsure
+    for _ in range(20):
+        groma.next()
+        assert groma.patch_df.index[groma._rows[groma._view._query]] not in ids
+    # flagging again removes the flag; undo brings it back
+    groma._on_custom_msg(None, {"kind": "flag", "cells": cells(groma, ids)}, [])
+    assert groma.patch_df.loc[ids, "flag"].isna().all()
+    groma.undo()
+    assert (groma.patch_df.loc[ids, "flag"] == "unsure").all()
+
+
+def test_notes(groma, map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    first, second = groma.patch_df.index[:2]
+    groma._on_custom_msg(
+        None,
+        {"kind": "note", "cell": cells(groma, [first])[0], "text": " a mill? "},
+        [],
+    )
+    groma._on_custom_msg(None, {"kind": "flag", "cells": cells(groma, [second])}, [])
+    assert groma.patch_df.loc[first, "note"] == "a mill?"
+    assert groma._view._cell_notes[cells(groma, [first])[0]] == 1
+    assert list(groma.get_notes().index) == [first, second]
+
+    # notes and flags of unlabelled patches are kept in their own file
+    resumed = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="test",
+    )
+    assert resumed.patch_df.loc[first, "note"] == "a mill?"
+    assert resumed.patch_df.loc[second, "flag"] == "unsure"
+
+    # an empty note removes it
+    groma._on_custom_msg(
+        None, {"kind": "note", "cell": cells(groma, [first])[0], "text": ""}, []
+    )
+    assert list(groma.get_notes().index) == [second]
+
+
+def test_codebook(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    example = patch_df.index[0]
+    groma = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        codebook={
+            "red": "Patches that are mostly red.",
+            "blue": {"description": "Mostly blue.", "examples": [example]},
+        },
+        annotations_dir=f"{tmp_path}/annotations",
+        username="test",
+    )
+    assert groma.codebook["red"] == {
+        "description": "Patches that are mostly red.",
+        "examples": [],
+    }
+    entry = groma._view._codebook[1]
+    assert entry["description"] == "Mostly blue."
+    assert entry["examples"][0]["id"] == example
+    assert entry["examples"][0]["thumb"].startswith("data:image/jpeg;base64,")
+
+    # pinning needs a label
+    sent = []
+    groma._view.send = lambda content, buffers=None: sent.append(content)
+    red = left(groma)[0]
+    groma._on_custom_msg(None, {"kind": "example", "cell": cells(groma, [red])[0]}, [])
+    assert sent[-1]["kind"] == "toast"
+    assert groma.codebook["red"]["examples"] == []
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, [red]), "label": 0}, []
+    )
+    groma._on_custom_msg(None, {"kind": "example", "cell": cells(groma, [red])[0]}, [])
+    assert groma.codebook["red"]["examples"] == [red]
+
+    # pinned examples are saved and come back without passing the codebook again
+    resumed = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="test",
+        features=None,
+    )
+    assert resumed.codebook["red"]["examples"] == [red]
+
+
+def test_codebook_file(map_dfs, tmp_path):
+    parent_df, patch_df, _ = map_dfs
+    path = tmp_path / "codebook.yaml"
+    path.write_text("red: Mostly red.\nblue: Mostly blue.\ngreen: Not used.\n")
+    groma = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        codebook=path,
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    assert groma.codebook["blue"]["description"] == "Mostly blue."
+    with pytest.raises(ValueError, match="codebook"):
+        Groma(patch_df=patch_df, labels=["red"], codebook=["red"], features=None)
+
+
+def test_goto(groma):
+    sent = []
+    groma._view.send = lambda content, buffers=None: sent.append(content)
+    target = groma.patch_df.index[10]
+    groma._on_custom_msg(None, {"kind": "goto", "id": target}, [])
+    assert groma._view._focus_info["id"] == target
+    assert sent[-1] == {"kind": "reveal", "cells": cells(groma, [target])}
+    with pytest.raises(ValueError, match="No patch"):
+        groma.goto("nope")
+
+
+def test_colours(map_dfs):
+    _, patch_df, _ = map_dfs
+    groma = Groma(
+        patch_df=patch_df,
+        labels=["a", "b"],
+        colours=["#111111", "#222222"],
+        features=None,
+    )
+    assert groma._view.colours == ["#111111", "#222222"]
+    with pytest.raises(ValueError, match="one colour per label"):
+        Groma(patch_df=patch_df, labels=["a", "b"], colours=["#111111"], features=None)

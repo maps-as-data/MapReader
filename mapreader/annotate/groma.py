@@ -47,6 +47,7 @@ PROVENANCE_COLS = [
     "model_version",
     "annotated_at",
 ]
+NOTE_COLS = ["flag", "note"]
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
@@ -69,6 +70,9 @@ class _GromaView(anywidget.AnyWidget):
     _cell_labels = traitlets.List(traitlets.Int()).tag(sync=True)
     _cell_sources = traitlets.List(traitlets.Unicode()).tag(sync=True)
     _cell_suggestions = traitlets.List().tag(sync=True)
+    _cell_flags = traitlets.List(traitlets.Int()).tag(sync=True)
+    _cell_notes = traitlets.List(traitlets.Int()).tag(sync=True)
+    _codebook = traitlets.List().tag(sync=True)
     _focus = traitlets.Int(-1).tag(sync=True)
     _focus_image = traitlets.Unicode("").tag(sync=True)
     _focus_info = traitlets.Dict().tag(sync=True)
@@ -94,6 +98,15 @@ class Groma:
         parent is pieced together from its patches. By default None.
     labels : list, optional
         The labels to annotate with (at most 9), by default None.
+    codebook : dict, str, pathlib.Path or None, optional
+        Definitions of the labels, shown while annotating: a dictionary (or a
+        path to a JSON/YAML file of one) mapping each label to a description,
+        or to a dictionary with a ``"description"`` and a list of
+        ``"examples"`` (patch IDs). Examples pinned while annotating are saved
+        in ``annotations_dir`` and loaded again next time. By default None.
+    colours : list or None, optional
+        One colour (e.g. ``"#0072B2"``) per label. If None, a palette that
+        works with colour blindness is used. By default None.
     annotations_dir : str, optional
         Directory in which to save the annotations, by default "./annotations".
     task_name : str, optional
@@ -143,6 +156,8 @@ class Groma:
         patch_df: str | pathlib.Path | pd.DataFrame,
         parent_df: str | pathlib.Path | pd.DataFrame | None = None,
         labels: list | None = None,
+        codebook: dict | str | pathlib.Path | None = None,
+        colours: list | None = None,
         annotations_dir: str = "./annotations",
         task_name: str = "task",
         username: str | None = None,
@@ -183,7 +198,7 @@ class Groma:
         )
         if label_col not in patch_df.columns:
             patch_df[label_col] = None
-        for col in PROVENANCE_COLS:
+        for col in PROVENANCE_COLS + NOTE_COLS:
             patch_df[col] = None
 
         self.patch_df = patch_df
@@ -204,16 +219,23 @@ class Groma:
         self.annotations_dir = annotations_dir
         annotations_file = task_name.replace(" ", "_") + f"_#{username}#.csv"
         self.annotations_file = os.path.join(annotations_dir, annotations_file)
+        self.notes_file = self.annotations_file[: -len(".csv")] + "_notes.csv"
+        self.codebook_file = os.path.join(
+            annotations_dir, task_name.replace(" ", "_") + "_codebook.json"
+        )
 
         self._y = np.full(len(patch_df), -1, dtype=int)
         self._undo = []
         self._new_labels = 0
         self._overviews = {}
         self._rows = np.array([], dtype=int)
+        self._thumbs = {}
 
         if os.path.exists(self.annotations_file):
             print("[INFO] Loading existing patch annotations.")
             self._load_annotations(labels)
+        if os.path.exists(self.notes_file):
+            self._load_notes()
 
         self.augur = None
         if features is not None:
@@ -224,10 +246,16 @@ class Groma:
                 smoothing=smoothing,
             )
 
+        if colours is None:
+            colours = COLOURS[: len(labels)]
+        elif len(colours) != len(labels):
+            raise ValueError("[ERROR] ``colours`` must have one colour per label.")
+        self.codebook = self._load_codebook(codebook, labels)
+
         parent_ids = [str(x) for x in pd.unique(patch_df["parent_id"])]
         with self._view.hold_sync():
             self._view.labels = labels
-            self._view.colours = COLOURS[: len(labels)]
+            self._view.colours = list(colours)
             self._view.mode = mode
             self._view.threshold = threshold
             self._view.parent_ids = parent_ids
@@ -236,6 +264,7 @@ class Groma:
         self._view.observe(self._on_threshold, names="threshold")
         self._view.observe(self._on_mode, names="mode")
         self.retrain()
+        self._push_codebook()
         self._show_parent(parent_ids[0])
 
     def __len__(self):
@@ -321,6 +350,93 @@ class Groma:
                 )
         positions = self.patch_df.index.get_indexer(existing.index)
         self._y[positions] = [labels.index(x) for x in existing[self.label_col]]
+
+    def _load_notes(self) -> None:
+        """Loads existing notes and "unsure" flags from file."""
+        existing = pd.read_csv(self.notes_file, index_col=0)
+        existing = existing[existing.index.isin(self.patch_df.index)]
+        for col in NOTE_COLS:
+            if col in existing.columns:
+                self.patch_df.loc[existing.index, col] = existing[col].where(
+                    existing[col].notna(), None
+                )
+
+    def _save_notes(self) -> None:
+        os.makedirs(self.annotations_dir, exist_ok=True)
+        has_notes = self.patch_df[NOTE_COLS].notna().any(axis=1)
+        self.patch_df.loc[has_notes, ["parent_id"] + NOTE_COLS].to_csv(self.notes_file)
+
+    def _load_codebook(
+        self, codebook: dict | str | pathlib.Path | None, labels: list
+    ) -> dict:
+        """Returns the codebook as {label: {"description": ..., "examples": [...]}}."""
+        if isinstance(codebook, (str, pathlib.Path)):
+            with open(codebook) as f:
+                if re.search(r"\.ya?ml$", str(codebook)):
+                    import yaml
+
+                    codebook = yaml.safe_load(f)
+                else:
+                    codebook = json.load(f)
+        if codebook is None:
+            codebook = {}
+        if not isinstance(codebook, dict):
+            raise ValueError(
+                "[ERROR] ``codebook`` must be a dictionary or a path to a JSON/YAML file."
+            )
+        unknown = set(codebook) - set(labels)
+        if unknown:
+            print(
+                f"[WARNING] The codebook has entries for labels not in ``labels``: {sorted(unknown)}."
+            )
+
+        saved = {}
+        if os.path.exists(self.codebook_file):
+            with open(self.codebook_file) as f:
+                saved = json.load(f)
+
+        entries = {}
+        for label in labels:
+            entry = codebook.get(label, saved.get(label, {}))
+            if isinstance(entry, str):
+                entry = {"description": entry}
+            examples = list(entry.get("examples", []))
+            for example in saved.get(label, {}).get("examples", []):
+                if example not in examples:
+                    examples.append(example)
+            entries[label] = {
+                "description": entry.get("description", ""),
+                "examples": [x for x in examples if x in self.patch_df.index],
+            }
+        return entries
+
+    def _save_codebook(self) -> None:
+        os.makedirs(self.annotations_dir, exist_ok=True)
+        with open(self.codebook_file, "w") as f:
+            json.dump(self.codebook, f, indent=2)
+
+    def _thumb(self, row: int, size: int = 64) -> str:
+        """Returns a small image of a patch as a data URL."""
+        if (row, size) not in self._thumbs:
+            img = Image.open(self.patch_df[self.patch_paths_col].iloc[row])
+            img = img.convert("RGB").resize((size, size))
+            self._thumbs[(row, size)] = self._to_data_url(img, "JPEG")
+        return self._thumbs[(row, size)]
+
+    def _push_codebook(self) -> None:
+        self._view._codebook = [
+            {
+                "description": self.codebook[label]["description"],
+                "examples": [
+                    {
+                        "id": str(x),
+                        "thumb": self._thumb(self.patch_df.index.get_loc(x), 56),
+                    }
+                    for x in self.codebook[label]["examples"]
+                ],
+            }
+            for label in self.labels
+        ]
 
     def _get_features(self, features: str | np.ndarray) -> np.ndarray:
         """Returns per-patch features, loading them from cache if possible."""
@@ -427,6 +543,11 @@ class Groma:
             self._view._cell_sources = [
                 s if isinstance(s, str) else "" for s in sources
             ]
+            notes = self.patch_df[NOTE_COLS].iloc[self._rows]
+            self._view._cell_flags = [int(x == "unsure") for x in notes["flag"]]
+            self._view._cell_notes = [
+                int(isinstance(x, str) and x != "") for x in notes["note"]
+            ]
             self._push_stats()
 
     def _push_suggestions(self) -> None:
@@ -455,6 +576,7 @@ class Groma:
             "labelled": int((~unlabelled).sum()),
             "human": int(sources.isin(["human", "human_blind"]).sum()),
             "accepted": int((sources == "accepted").sum()),
+            "unsure": int((self.patch_df["flag"] == "unsure").sum()),
             "per_label": [int((self._y == i).sum()) for i in range(len(self.labels))],
             "acceptable": acceptable,
             "model_version": self.augur.version if self.augur is not None else 0,
@@ -490,6 +612,14 @@ class Groma:
             self._show_parent(str(content["id"]))
         elif kind == "mode":
             self.mode = content["mode"]
+        elif kind == "flag":
+            self._toggle_unsure(rows)
+        elif kind == "note":
+            self._set_note(int(content["cell"]), content.get("text", ""))
+        elif kind == "example":
+            self._toggle_example(int(content["cell"]))
+        elif kind == "goto":
+            self.goto(content["id"])
 
     def _set_labels(
         self, rows: np.ndarray, label: int | np.ndarray, accepted: bool = False
@@ -499,9 +629,7 @@ class Groma:
             return
         ids = self.patch_df.index[rows]
         cols = [self.label_col] + PROVENANCE_COLS
-        self._undo.append(
-            (rows, self._y[rows].copy(), self.patch_df.loc[ids, cols].copy())
-        )
+        self._remember(rows)
 
         label = np.broadcast_to(np.asarray(label, dtype=int), rows.shape)
         if (label < 0).all():
@@ -525,7 +653,66 @@ class Groma:
             if not accepted:
                 self._new_labels += len(rows)
         self._y[rows] = label
+        self._after_change()
 
+    def _remember(self, rows: np.ndarray) -> None:
+        """Saves the state of patches so that the next change can be undone."""
+        cols = [self.label_col] + PROVENANCE_COLS + ["flag"]
+        ids = self.patch_df.index[rows]
+        self._undo.append(
+            (rows, self._y[rows].copy(), self.patch_df.loc[ids, cols].copy())
+        )
+
+    def _toggle_unsure(self, rows: np.ndarray) -> None:
+        """Flags patches as "unsure" (or, if all are flagged, removes the flag)."""
+        if len(rows) == 0:
+            return
+        self._remember(rows)
+        ids = self.patch_df.index[rows]
+        flagged = (self.patch_df.loc[ids, "flag"] == "unsure").all()
+        self.patch_df.loc[ids, "flag"] = None if flagged else "unsure"
+        self._save_notes()
+        self._after_change()
+
+    def _set_note(self, cell: int, text: str) -> None:
+        """Sets the note of a patch (an empty text removes it)."""
+        if not 0 <= cell < len(self._rows):
+            return
+        row = self._rows[cell]
+        self.patch_df.loc[self.patch_df.index[row], "note"] = text.strip() or None
+        self._save_notes()
+        if self.auto_save and self._y[row] >= 0:
+            self._auto_save()
+        self._push_cells()
+        if self._view._focus == cell:
+            self._set_focus(cell)
+
+    def _toggle_example(self, cell: int) -> None:
+        """Pins a labelled patch as a codebook example of its label (or unpins it)."""
+        if not 0 <= cell < len(self._rows):
+            return
+        row = self._rows[cell]
+        if self._y[row] < 0:
+            self._toast("Label this patch first, then pin it as an example.")
+            return
+        image_id = self.patch_df.index[row]
+        label = self.labels[self._y[row]]
+        examples = self.codebook[label]["examples"]
+        if image_id in examples:
+            examples.remove(image_id)
+            self._toast(f"Removed from the examples of {label}.")
+        else:
+            examples.append(image_id)
+            self._toast(f"Pinned as an example of {label}.")
+        self._save_codebook()
+        self._push_codebook()
+
+    def _toast(self, text: str) -> None:
+        """Shows a short message in the widget."""
+        self._view.send({"kind": "toast", "text": text})
+
+    def _after_change(self) -> None:
+        """Saves and updates the view after labels or flags changed."""
         if self.auto_save:
             self._auto_save()
         if self.retrain_every is not None and self._new_labels >= self.retrain_every:
@@ -558,7 +745,12 @@ class Groma:
         )
         suggestions = self.augur.suggest() if self.augur is not None else None
         source = patch["source"] if isinstance(patch["source"], str) else ""
-        info = {"id": str(patch.name), "source": source}
+        info = {
+            "id": str(patch.name),
+            "source": source,
+            "unsure": patch["flag"] == "unsure",
+            "note": patch["note"] if isinstance(patch["note"], str) else "",
+        }
         if suggestions is not None and self.mode == "suggest":
             info["suggested"] = self.labels[suggestions[0][row]]
             info["confidence"] = round(float(suggestions[1][row]), 3)
@@ -651,7 +843,8 @@ class Groma:
         with the least certain suggestion, in "blind" mode (or before any
         suggestions can be made) a random unlabelled patch.
         """
-        unlabelled = np.flatnonzero(self._y < 0)
+        unsure = (self.patch_df["flag"] == "unsure").to_numpy()
+        unlabelled = np.flatnonzero((self._y < 0) & ~unsure)
         if len(unlabelled) == 0:
             print("[INFO] All patches are labelled.")
             return
@@ -683,15 +876,44 @@ class Groma:
         self._y[rows] = y
         if self.auto_save:
             self._auto_save()
+        self._save_notes()
+        self._reveal(rows)
 
+    def _reveal(self, rows: np.ndarray) -> None:
+        """Shows patches: focuses the first and, if there are several, selects all."""
         parent_id = str(self.patch_df["parent_id"].iloc[rows[0]])
         if parent_id != self.parent_id:
             self._show_parent(parent_id)
         self._push_cells()
-
         cells = [int(c) for c in np.flatnonzero(np.isin(self._rows, rows))]
         self._set_focus(cells[0])
-        self._view.send({"kind": "undone", "cells": cells})
+        self._view.send({"kind": "reveal", "cells": cells})
+
+    def goto(self, image_id: str) -> None:
+        """
+        Shows and focuses a patch.
+
+        Parameters
+        ----------
+        image_id : str
+            ID of the patch.
+        """
+        if image_id not in self.patch_df.index:
+            raise ValueError(f"[ERROR] No patch with ID {image_id}.")
+        self._reveal(np.array([self.patch_df.index.get_loc(image_id)]))
+
+    def get_notes(self) -> pd.DataFrame:
+        """
+        Returns all patches with a note or an "unsure" flag, labelled or not.
+
+        Returns
+        -------
+        pandas.DataFrame
+            ``label``, ``parent_id``, ``flag`` and ``note`` per patch, indexed by
+            image ID.
+        """
+        has_notes = self.patch_df[NOTE_COLS].notna().any(axis=1)
+        return self.patch_df.loc[has_notes, [self.label_col, "parent_id"] + NOTE_COLS]
 
     def get_labelled_data(
         self,
@@ -699,6 +921,7 @@ class Groma:
         index_labels: bool = False,
         include_paths: bool = True,
         provenance: bool = True,
+        notes: bool = True,
     ) -> pd.DataFrame:
         """
         Returns the annotations made so far.
@@ -715,6 +938,9 @@ class Groma:
             Whether to include how each label was made (``source``,
             ``suggested_label``, ``confidence``, ``model_version`` and
             ``annotated_at``), by default True.
+        notes : bool, optional
+            Whether to include the ``flag`` ("unsure") and ``note`` of each
+            patch, by default True.
 
         Returns
         -------
@@ -738,6 +964,8 @@ class Groma:
         cols += ["parent_id", "pixel_bounds"]
         if provenance:
             cols += PROVENANCE_COLS
+        if notes:
+            cols += NOTE_COLS
         return labelled[cols]
 
     def calibration(self, bins: list[float] | None = None) -> pd.DataFrame:
