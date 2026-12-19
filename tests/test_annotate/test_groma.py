@@ -118,7 +118,7 @@ def test_init_errors(map_dfs):
 
 def test_label_and_save(groma):
     first = groma.patch_df.index[0]
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, [first]), "label": 0}, []
     )
     assert groma.patch_df.loc[first, "label"] == "red"
@@ -143,13 +143,13 @@ def test_label_and_save(groma):
 
 def test_clear_and_undo(groma):
     ids = list(groma.patch_df.index[:3])
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, ids), "label": 1}, []
     )
-    groma._handle_msg(None, {"kind": "clear", "cells": cells(groma, ids[:1])}, [])
+    groma._on_custom_msg(None, {"kind": "clear", "cells": cells(groma, ids[:1])}, [])
     assert pd.isna(groma.patch_df.loc[ids[0], "label"])
     assert groma._stats["labelled"] == 2
-    groma._handle_msg(None, {"kind": "undo"}, [])
+    groma._on_custom_msg(None, {"kind": "undo"}, [])
     assert groma.patch_df.loc[ids[0], "label"] == "blue"
     groma.undo()
     assert groma._stats["labelled"] == 0
@@ -158,10 +158,10 @@ def test_clear_and_undo(groma):
 
 def test_suggest_and_accept(groma):
     red, blue = left(groma), right(groma)
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
     )
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
     )
     # retrain_every=4, so suggestions are ready now
@@ -187,10 +187,10 @@ def test_suggest_and_accept(groma):
 
 def test_accept_respects_threshold(groma):
     red, blue = left(groma), right(groma)
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
     )
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
     )
     _, confidence = groma.augur.suggest()
@@ -199,7 +199,7 @@ def test_accept_respects_threshold(groma):
     expected = int((unlabelled & (confidence >= groma.threshold)).sum())
     assert groma._stats["acceptable"] == expected
     # accepting a selection only takes the patches at or above the threshold
-    groma._handle_msg(None, {"kind": "accept", "cells": list(range(24))}, [])
+    groma._on_custom_msg(None, {"kind": "accept", "cells": list(range(24))}, [])
     assert groma._stats["accepted"] == expected
     assert groma.accept(threshold=1.01) == 0
 
@@ -215,10 +215,10 @@ def test_blind_mode(map_dfs):
         retrain_every=2,
     )
     red, blue = left(groma), right(groma)
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
     )
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
     )
     # a model is fitted, but its suggestions are hidden and cannot be accepted
@@ -226,7 +226,7 @@ def test_blind_mode(map_dfs):
     assert groma._cell_suggestions == [[-1, 0.0]] * 24
     assert groma.accept(threshold=0) == 0
 
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, [red[5]]), "label": 0}, []
     )
     row = groma.patch_df.loc[red[5]]
@@ -235,7 +235,7 @@ def test_blind_mode(map_dfs):
     assert row["suggested_label"] == "red"
     assert groma.calibration()["n"].sum() == 1
 
-    groma._handle_msg(None, {"kind": "mode", "mode": "suggest"}, [])
+    groma._on_custom_msg(None, {"kind": "mode", "mode": "suggest"}, [])
     assert groma._cell_suggestions != [[-1, 0.0]] * 24
 
 
@@ -246,7 +246,7 @@ def test_next_and_focus(groma):
     assert groma._focus_image.startswith("data:image/png;base64,")
     assert groma._cell_labels[groma._query] == -1
 
-    groma._handle_msg(None, {"kind": "focus", "cell": 3}, [])
+    groma._on_custom_msg(None, {"kind": "focus", "cell": 3}, [])
     assert groma._focus == 3
     assert groma._focus_info["id"] == groma.patch_df.index[groma._rows[3]]
 
@@ -254,7 +254,7 @@ def test_next_and_focus(groma):
 def test_resume(groma, map_dfs):
     parent_df, patch_df, tmp_path = map_dfs
     red = left(groma)
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, red[:3]), "label": 0}, []
     )
     resumed = Groma(
@@ -280,7 +280,7 @@ def test_set_suggestions(groma):
 
 def test_get_labelled_data(groma):
     ids = list(groma.patch_df.index[:2])
-    groma._handle_msg(
+    groma._on_custom_msg(
         None, {"kind": "label", "cells": cells(groma, ids), "label": 1}, []
     )
     labelled = groma.get_labelled_data(index_labels=True, provenance=False)
@@ -298,3 +298,21 @@ def test_get_labelled_data(groma):
         "parent_id",
         "pixel_bounds",
     ]
+
+
+def test_messages_from_browser(groma):
+    # messages arrive through ipywidgets' own handler, as they do in Jupyter
+    def from_browser(data):
+        groma._handle_msg({"content": {"data": data}, "buffers": []})
+
+    first = groma.patch_df.index[0]
+    from_browser(
+        {
+            "method": "custom",
+            "content": {"kind": "label", "cells": cells(groma, [first]), "label": 1},
+        }
+    )
+    assert groma.patch_df.loc[first, "label"] == "blue"
+
+    from_browser({"method": "update", "state": {"threshold": 0.75}})
+    assert groma.threshold == 0.75

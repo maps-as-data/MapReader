@@ -227,7 +227,7 @@ class Groma(anywidget.AnyWidget):
             self.threshold = threshold
             self.parent_ids = parent_ids
 
-        self.on_msg(self._handle_msg)
+        self.on_msg(self._on_custom_msg)
         self.retrain()
         self._show_parent(parent_ids[0])
 
@@ -425,7 +425,7 @@ class Groma(anywidget.AnyWidget):
         if self._rows.size:
             self._push_suggestions()
 
-    def _handle_msg(self, _, content: dict, buffers) -> None:
+    def _on_custom_msg(self, _, content: dict, buffers) -> None:
         """Handles messages sent from the browser."""
         kind = content.get("kind")
         cells = [c for c in content.get("cells", []) if 0 <= c < len(self._rows)]
