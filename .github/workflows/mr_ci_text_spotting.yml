@@ -2,9 +2,21 @@
 name: Units Tests - Text Spotting
 
 on:
+  # Only run on pull requests that change the text spotting code or its tests
   pull_request:
     branches:
       - main
+    paths:
+      - "mapreader/spot_text/**"
+      - "tests/test_text_spotting/**"
+      - "text-requirements.txt"
+      - "setup.py"
+      - ".github/workflows/mr_ci_text_spotting.yml"
+  # Run on every push to main, to catch changes elsewhere that break text spotting
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 # Cancel existing tests on the same PR if a new commit is added to a pull request
 concurrency:
@@ -89,4 +101,4 @@ jobs:
 
       - name: Test with pytest
         run: |
-          python -m pytest ./tests
+          python -m pytest ./tests/test_text_spotting/
