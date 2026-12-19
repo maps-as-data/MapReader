@@ -670,7 +670,10 @@ class Groma:
         self._view._query = cell
 
     def undo(self) -> None:
-        """Undoes the last change."""
+        """
+        Undoes the last change and brings the changed patches back into view:
+        the first is focused and, if there were several, all are selected again.
+        """
         if not self._undo:
             return
         rows, y, previous = self._undo.pop()
@@ -678,7 +681,15 @@ class Groma:
         self._y[rows] = y
         if self.auto_save:
             self._auto_save()
+
+        parent_id = str(self.patch_df["parent_id"].iloc[rows[0]])
+        if parent_id != self.parent_id:
+            self._show_parent(parent_id)
         self._push_cells()
+
+        cells = [int(c) for c in np.flatnonzero(np.isin(self._rows, rows))]
+        self._set_focus(cells[0])
+        self._view.send({"kind": "undone", "cells": cells})
 
     def get_labelled_data(
         self,

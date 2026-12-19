@@ -528,7 +528,18 @@ function render({ model, el }) {
     image.src = get("_overview");
   }
 
+  function onCustom(msg) {
+    if (msg.kind === "undone" && msg.cells.length) {
+      // bring back what undo changed: reselect it and pan to it if off screen
+      selection = new Set(msg.cells.length > 1 ? msg.cells : []);
+      const visible = new Set(cellsInView());
+      if (!msg.cells.some((i) => visible.has(i))) centreOn(msg.cells[0]);
+      redraw();
+    }
+  }
+
   const handlers = {
+    "msg:custom": onCustom,
     "change:_overview": loadOverview,
     "change:_cells": () => { selection.clear(); redraw(); },
     "change:_cell_labels": redraw,

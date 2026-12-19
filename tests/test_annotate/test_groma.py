@@ -331,3 +331,24 @@ def test_messages_from_browser(groma):
 
     from_browser({"method": "update", "state": {"threshold": 0.75}})
     assert groma.threshold == 0.75
+
+
+def test_undo_brings_back_patches(groma):
+    sent = []
+    groma._view.send = lambda content, buffers=None: sent.append(content)
+    painted = cells(groma, list(groma.patch_df.index[3:6]))
+    single = cells(groma, [groma.patch_df.index[20]])
+    groma._on_custom_msg(None, {"kind": "label", "cells": painted, "label": 0}, [])
+    groma._on_custom_msg(None, {"kind": "label", "cells": single, "label": 1}, [])
+    groma._on_custom_msg(None, {"kind": "focus", "cell": 0}, [])
+
+    # undoing one patch focuses it again
+    groma.undo()
+    assert groma._view._focus == single[0]
+    assert sent[-1] == {"kind": "undone", "cells": single}
+
+    # undoing a painted selection focuses its first patch and reselects them all
+    groma.undo()
+    assert groma._view._focus == min(painted)
+    assert sent[-1] == {"kind": "undone", "cells": sorted(painted)}
+    assert groma._view._stats["labelled"] == 0
