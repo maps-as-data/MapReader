@@ -76,7 +76,7 @@ e.g. for the OS one-inch maps:
 
      #EXAMPLE
      my_ts = SheetDownloader(
-         metadata_path="~/MapReader/mapreader/worked_examples/persistent_data/metadata_OS_One_Inch_GB_WFS_light.json",
+         metadata_path="~/MapReader/nls_metadata/metadata_OS_One_Inch_GB_WFS_light.json",
          download_url="https://mapseries-tilesets.s3.amazonaws.com/1inch_2nd_ed/{z}/{x}/{y}.png",
      )
 

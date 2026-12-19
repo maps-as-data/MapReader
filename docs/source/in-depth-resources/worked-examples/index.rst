@@ -2,15 +2,15 @@ Worked Examples
 ===============
 
 We have provided a number of worked examples to demonstrate how to use MapReader.
-These examples can be found in the `worked_examples <https://github.com/Living-with-machines/MapReader/tree/main/worked_examples>`_ directory of the repository.
+These examples can be found in the `mapreader-examples <https://github.com/maps-as-data/mapreader-examples>`_ repository.
 
-To run these, you will need to clone the MapReader repository and open the notebooks located in the `worked_examples` directory.
+To run these, you will need to clone the mapreader-examples repository and open the notebooks located in the `notebooks` directory.
 This can be done by running the following commands in your terminal:
 
 .. code-block:: bash
 
-   git clone https://github.com/Living-with-machines/MapReader.git
-   cd MapReader/worked_examples/
+   git clone https://github.com/maps-as-data/mapreader-examples.git
+   cd mapreader-examples/notebooks/
    jupyter notebook
 
 .. note:: Make sure you set your notebook kernel to use your MapReader environment!

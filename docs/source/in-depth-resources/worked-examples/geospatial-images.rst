@@ -28,7 +28,7 @@ It can be found `here <https://github.com/maps-as-data/mapreader-examples/tree/m
 Workshop notebooks
 ------------------
 
-In the worked examples directory, we also have a number of notebooks that were used in our workshops.
+Notebooks from our workshops can be found in the `mapreader-workshop <https://github.com/maps-as-data/mapreader-workshop>`__ repository.
 These are **not** updated to align with the most recent version of MapReader, but instead they are dated and contain information about the MapReader version used at the time of the workshop.
 
 If you want to run one of these you will need to install the version of MapReader that was used at the time of the workshop.
