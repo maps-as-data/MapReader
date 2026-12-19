@@ -1,0 +1,569 @@
+// Groma: map-first annotator view (anywidget front end).
+// Python holds all state; this view draws it and sends user actions back
+// as {kind: ...} messages.
+
+const KEYS_HELP = [
+  ["drag", "pan"],
+  ["wheel", "zoom"],
+  ["click", "focus patch"],
+  ["shift-drag", "paint selection"],
+  ["alt-drag", "box selection"],
+  ["1-9", "label selection"],
+  ["a", "accept suggestions in selection"],
+  ["A", "accept all in view \u2265 threshold"],
+  ["n", "next uncertain patch"],
+  ["arrows", "move focus"],
+  ["0 / \u232b", "clear label"],
+  ["z", "undo"],
+  ["f", "fit sheet"],
+  ["h", "hide/show overlay"],
+  ["esc", "clear selection"],
+];
+
+function rgba(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const child of children) {
+    node.append(child instanceof Node ? child : document.createTextNode(child));
+  }
+  return node;
+}
+
+function render({ model, el }) {
+  // ---- layout ---------------------------------------------------------
+  const root = h("div", { class: "groma", tabindex: "0", "data-lm-suppress-shortcuts": "true" });
+  const parentSelect = h("select", { class: "groma-parent", title: "Parent image" });
+  const chips = h("div", { class: "groma-chips" });
+  const modeSuggest = h("button", { class: "groma-seg", "data-mode": "suggest" }, "Suggest");
+  const modeBlind = h("button", { class: "groma-seg", "data-mode": "blind" }, "Blind");
+  const threshold = h("input", { type: "range", min: "0.5", max: "1", step: "0.01" });
+  const thresholdValue = h("span", { class: "groma-threshold-value" });
+  const acceptView = h("button", { class: "groma-btn groma-primary", title: "Accept every suggestion in view at or above the threshold (A)" });
+  const nextButton = h("button", { class: "groma-btn", title: "Jump to the patch augur is least sure about (n)" }, "Next \u2192");
+  const undoButton = h("button", { class: "groma-btn", title: "Undo (z)" }, "Undo");
+
+  const bar = h(
+    "div",
+    { class: "groma-bar" },
+    parentSelect,
+    chips,
+    h("div", { class: "groma-spacer" }),
+    h("div", { class: "groma-segs", title: "Blind mode hides suggestions, for evaluation data" }, modeSuggest, modeBlind),
+    h("label", { class: "groma-threshold", title: "Confidence needed to accept a suggestion" }, "augur \u2265 ", threshold, thresholdValue),
+    acceptView,
+    nextButton,
+    undoButton,
+  );
+
+  const canvas = h("canvas", { class: "groma-canvas" });
+  const stage = h("div", { class: "groma-stage" }, canvas);
+  const focusImg = h("img", { class: "groma-focus-img", alt: "" });
+  const focusInfo = h("div", { class: "groma-focus-info" });
+  const stats = h("div", { class: "groma-stats" });
+  const help = h(
+    "details",
+    { class: "groma-help" },
+    h("summary", {}, "Keys"),
+    h("dl", {}, ...KEYS_HELP.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+  );
+  const side = h(
+    "aside",
+    { class: "groma-side" },
+    h("div", { class: "groma-focus" }, focusImg, focusInfo),
+    stats,
+    help,
+  );
+  const progress = h("div", { class: "groma-progress" });
+  root.append(bar, h("div", { class: "groma-main" }, stage, side), progress);
+  el.append(root);
+
+  // ---- view state -----------------------------------------------------
+  const ctx = canvas.getContext("2d");
+  const image = new Image();
+  let view = { scale: 1, x: 0, y: 0 };
+  let selection = new Set();
+  let drag = null;
+  let hover = -1;
+  let shownParent = null;
+  let overlay = true;
+
+  const get = (name) => model.get(name);
+  const cells = () => get("_cells");
+
+  function fit() {
+    const [w, h_] = get("_parent_size");
+    const { width, height } = stage.getBoundingClientRect();
+    if (!w || !h_ || !width || !height) return false;
+    const scale = Math.min(width / w, height / h_) * 0.98;
+    view = { scale, x: (width - w * scale) / 2, y: (height - h_ * scale) / 2 };
+    return true;
+  }
+
+  function toParent(px, py) {
+    return [(px - view.x) / view.scale, (py - view.y) / view.scale];
+  }
+
+  function cellAt(px, py) {
+    const [x, y] = toParent(px, py);
+    const all = cells();
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (x >= c[0] && x < c[2] && y >= c[1] && y < c[3]) return i;
+    }
+    return -1;
+  }
+
+  function cellsInRect(x0, y0, x1, y1) {
+    const [ax, ay] = toParent(Math.min(x0, x1), Math.min(y0, y1));
+    const [bx, by] = toParent(Math.max(x0, x1), Math.max(y0, y1));
+    const out = [];
+    cells().forEach((c, i) => {
+      if (c[2] > ax && c[0] < bx && c[3] > ay && c[1] < by) out.push(i);
+    });
+    return out;
+  }
+
+  function cellsInView() {
+    const { width, height } = stage.getBoundingClientRect();
+    return cellsInRect(0, 0, width, height);
+  }
+
+  function centreOn(i) {
+    const c = cells()[i];
+    if (!c) return;
+    const { width, height } = stage.getBoundingClientRect();
+    const minScale = 48 / Math.max(c[2] - c[0], 1);
+    if (view.scale < minScale) view.scale = minScale;
+    view.x = width / 2 - ((c[0] + c[2]) / 2) * view.scale;
+    view.y = height / 2 - ((c[1] + c[3]) / 2) * view.scale;
+  }
+
+  // ---- drawing --------------------------------------------------------
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const { width, height } = stage.getBoundingClientRect();
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const [pw, ph] = get("_parent_size");
+    if (image.complete && image.naturalWidth) {
+      ctx.imageSmoothingEnabled = view.scale < 2;
+      ctx.drawImage(image, view.x, view.y, pw * view.scale, ph * view.scale);
+    }
+
+    const colours = get("colours");
+    const labels = get("_cell_labels");
+    const sources = get("_cell_sources");
+    const suggestions = get("_cell_suggestions");
+    const thr = get("threshold");
+    const suggest = get("mode") === "suggest";
+    const focus = get("_focus");
+
+    const all = cells();
+    for (let i = 0; overlay && i < all.length; i++) {
+      const c = all[i];
+      const x = view.x + c[0] * view.scale;
+      const y = view.y + c[1] * view.scale;
+      const w = (c[2] - c[0]) * view.scale;
+      const hh = (c[3] - c[1]) * view.scale;
+      if (x + w < 0 || y + hh < 0 || x > width || y > height) continue;
+
+      const label = labels[i];
+      const [k, conf] = suggestions[i] || [-1, 0];
+      if (label >= 0) {
+        const human = sources[i] !== "accepted";
+        ctx.fillStyle = rgba(colours[label], human ? 0.38 : 0.24);
+        ctx.fillRect(x, y, w, hh);
+        if (human && w > 14) {
+          // a corner tick marks labels made by hand
+          ctx.fillStyle = rgba(colours[label], 0.95);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.min(10, w / 3), y);
+          ctx.lineTo(x, y + Math.min(10, w / 3));
+          ctx.fill();
+        }
+      } else if (suggest && k >= 0) {
+        ctx.fillStyle = rgba(colours[k], 0.03 + 0.12 * conf);
+        ctx.fillRect(x, y, w, hh);
+        if (conf >= thr && w > 32) {
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = rgba(colours[k], 0.9);
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 1.5, y + 1.5, w - 3, hh - 3);
+          ctx.setLineDash([]);
+        }
+      }
+      if (w > 24) {
+        ctx.strokeStyle = "rgba(40,30,20,0.1)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, w, hh);
+      }
+    }
+
+    // selection, hover and focus on top
+    ctx.lineWidth = 2;
+    for (const i of selection) {
+      const c = all[i];
+      if (!c) continue;
+      const x = view.x + c[0] * view.scale;
+      const y = view.y + c[1] * view.scale;
+      const w = (c[2] - c[0]) * view.scale;
+      const hh = (c[3] - c[1]) * view.scale;
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.fillRect(x, y, w, hh);
+      ctx.strokeStyle = "rgba(20,20,30,0.85)";
+      ctx.strokeRect(x + 1, y + 1, w - 2, hh - 2);
+    }
+    const ring = (i, colour, width_) => {
+      const c = all[i];
+      if (!c) return;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width_;
+      ctx.strokeRect(
+        view.x + c[0] * view.scale - 1,
+        view.y + c[1] * view.scale - 1,
+        (c[2] - c[0]) * view.scale + 2,
+        (c[3] - c[1]) * view.scale + 2,
+      );
+    };
+    if (hover >= 0 && hover !== focus) ring(hover, "rgba(20,20,30,0.5)", 1.5);
+    if (focus >= 0) ring(focus, "#e8a200", 3);
+
+    if (drag && drag.kind === "box") {
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(20,20,30,0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(drag.x0, drag.y0, drag.x - drag.x0, drag.y - drag.y0);
+      ctx.setLineDash([]);
+    }
+  }
+
+  let frame = 0;
+  function redraw() {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
+  }
+
+  // ---- panels ---------------------------------------------------------
+  function renderBar() {
+    const ids = get("parent_ids");
+    if (parentSelect.options.length !== ids.length) {
+      parentSelect.replaceChildren(...ids.map((id) => h("option", { value: id }, id)));
+    }
+    parentSelect.value = get("parent_id");
+    parentSelect.style.display = ids.length > 1 ? "" : "none";
+
+    const st = get("_stats");
+    const colours = get("colours");
+    chips.replaceChildren(
+      ...get("labels").map((label, i) =>
+        h(
+          "button",
+          { class: "groma-chip", title: `Label selection as ${label} (${i + 1})`, onclick: () => sendLabel(i) },
+          h("kbd", {}, String(i + 1)),
+          h("span", { class: "groma-swatch", style: `background:${colours[i]}` }),
+          label,
+          h("span", { class: "groma-count" }, String((st.per_label || [])[i] ?? 0)),
+        ),
+      ),
+    );
+
+    const mode = get("mode");
+    modeSuggest.classList.toggle("on", mode === "suggest");
+    modeBlind.classList.toggle("on", mode === "blind");
+    threshold.value = get("threshold");
+    thresholdValue.textContent = Number(get("threshold")).toFixed(2);
+    const suggest = mode === "suggest";
+    threshold.disabled = !suggest;
+    acceptView.disabled = !suggest || !st.acceptable;
+    acceptView.textContent = `Accept in view`;
+    nextButton.textContent = suggest ? "Next uncertain \u2192" : "Next random \u2192";
+  }
+
+  function renderSide() {
+    const info = get("_focus_info");
+    const src = get("_focus_image");
+    focusImg.style.visibility = src ? "visible" : "hidden";
+    if (src) focusImg.src = src;
+    const focus = get("_focus");
+    const labels = get("labels");
+    const colours = get("colours");
+    const lbl = focus >= 0 ? get("_cell_labels")[focus] : -1;
+    const rows = [];
+    if (info.id) {
+      rows.push(h("div", { class: "groma-id", title: info.id }, info.id));
+      rows.push(
+        h(
+          "div",
+          {},
+          lbl >= 0
+            ? h("span", { class: "groma-pill", style: `background:${rgba(colours[lbl], 0.85)}` }, labels[lbl])
+            : h("span", { class: "groma-muted" }, "unlabelled"),
+          info.source ? h("span", { class: "groma-muted" }, ` \u00b7 ${info.source.replace("_", " ")}`) : "",
+        ),
+      );
+      if (info.suggested !== undefined) {
+        rows.push(
+          h("div", { class: "groma-augur" }, "augur: ", h("b", {}, info.suggested), ` ${Math.round(info.confidence * 100)}%`),
+        );
+      }
+    } else {
+      rows.push(h("div", { class: "groma-muted" }, "Click a patch, or press n."));
+    }
+    focusInfo.replaceChildren(...rows);
+
+    const st = get("_stats");
+    const suggest = get("mode") === "suggest";
+    stats.replaceChildren(
+      h("div", {}, h("b", {}, `${st.labelled ?? 0}`), ` / ${st.total ?? 0} labelled`),
+      h("div", { class: "groma-muted" }, `${st.human ?? 0} by hand \u00b7 ${st.accepted ?? 0} accepted`),
+      suggest
+        ? h(
+            "div",
+            { class: "groma-muted" },
+            st.model_version
+              ? `augur v${st.model_version}: ${st.acceptable} ready \u2265 ${Number(get("threshold")).toFixed(2)}`
+              : "augur: needs two labels with two examples each",
+          )
+        : h("div", { class: "groma-muted" }, "blind mode: suggestions hidden"),
+    );
+
+    const total = st.total || 1;
+    const human = (100 * (st.human || 0)) / total;
+    const accepted = (100 * (st.accepted || 0)) / total;
+    progress.replaceChildren(
+      h("div", { class: "groma-progress-human", style: `width:${human}%` }),
+      h("div", { class: "groma-progress-accepted", style: `width:${accepted}%` }),
+    );
+  }
+
+  // ---- actions --------------------------------------------------------
+  function targets() {
+    if (selection.size) return [...selection];
+    const focus = get("_focus");
+    return focus >= 0 ? [focus] : [];
+  }
+
+  function afterAction(sent) {
+    // labelling the patch "next" brought up moves straight on to the next one
+    const query = get("_query");
+    const flow = query >= 0 && sent.length === 1 && sent[0] === query;
+    selection.clear();
+    if (flow) model.send({ kind: "next" });
+    redraw();
+  }
+
+  function sendLabel(i) {
+    const cells_ = targets();
+    if (!cells_.length) return;
+    model.send({ kind: "label", cells: cells_, label: i });
+    afterAction(cells_);
+  }
+
+  function sendClear() {
+    const cells_ = targets();
+    if (!cells_.length) return;
+    model.send({ kind: "clear", cells: cells_ });
+    afterAction(cells_);
+  }
+
+  function sendAccept(cells_) {
+    if (!cells_.length) return;
+    model.send({ kind: "accept", cells: cells_ });
+    afterAction(cells_);
+  }
+
+  function focusCell(i) {
+    if (i < 0) return;
+    model.send({ kind: "focus", cell: i });
+  }
+
+  function moveFocus(dx, dy) {
+    const all = cells();
+    const focus = get("_focus");
+    if (focus < 0) return;
+    const c = all[focus];
+    const tx = (c[0] + c[2]) / 2 + dx * (c[2] - c[0]);
+    const ty = (c[1] + c[3]) / 2 + dy * (c[3] - c[1]);
+    const i = all.findIndex((d) => tx >= d[0] && tx < d[2] && ty >= d[1] && ty < d[3]);
+    if (i >= 0) {
+      selection.clear();
+      focusCell(i);
+    }
+  }
+
+  // ---- events ---------------------------------------------------------
+  function local(e) {
+    const r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    root.focus({ preventScroll: true });
+    canvas.setPointerCapture(e.pointerId);
+    const [x, y] = local(e);
+    if (e.shiftKey) {
+      drag = { kind: "paint", x0: x, y0: y, x, y };
+      const i = cellAt(x, y);
+      if (i >= 0) selection.add(i);
+    } else if (e.altKey) {
+      drag = { kind: "box", x0: x, y0: y, x, y };
+    } else {
+      drag = { kind: "pan", x0: x, y0: y, x, y, vx: view.x, vy: view.y, moved: false };
+    }
+    redraw();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const [x, y] = local(e);
+    hover = cellAt(x, y);
+    if (drag) {
+      drag.x = x;
+      drag.y = y;
+      if (drag.kind === "pan") {
+        if (Math.hypot(x - drag.x0, y - drag.y0) > 3) drag.moved = true;
+        view.x = drag.vx + (x - drag.x0);
+        view.y = drag.vy + (y - drag.y0);
+      } else if (drag.kind === "paint" && hover >= 0) {
+        selection.add(hover);
+      }
+    }
+    redraw();
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    const [x, y] = local(e);
+    if (drag && drag.kind === "pan" && !drag.moved) {
+      const i = cellAt(x, y);
+      selection.clear();
+      focusCell(i);
+    } else if (drag && drag.kind === "box") {
+      for (const i of cellsInRect(drag.x0, drag.y0, x, y)) selection.add(i);
+    }
+    drag = null;
+    redraw();
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    hover = -1;
+    redraw();
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const [x, y] = local(e);
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      const scale = Math.min(Math.max(view.scale * factor, 0.02), 40);
+      view.x = x - ((x - view.x) * scale) / view.scale;
+      view.y = y - ((y - view.y) * scale) / view.scale;
+      view.scale = scale;
+      redraw();
+    },
+    { passive: false },
+  );
+
+  root.addEventListener("keydown", (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.ctrlKey || e.metaKey) return;
+    const labels = get("labels");
+    let handled = true;
+    if (/^[1-9]$/.test(e.key) && Number(e.key) <= labels.length) sendLabel(Number(e.key) - 1);
+    else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") sendClear();
+    else if (e.key === "a") sendAccept(targets());
+    else if (e.key === "A") sendAccept(cellsInView());
+    else if (e.key === "n") model.send({ kind: "next" });
+    else if (e.key === "z") model.send({ kind: "undo" });
+    else if (e.key === "f") { fit(); redraw(); }
+    else if (e.key === "h") { overlay = !overlay; redraw(); }
+    else if (e.key === "Escape") { selection.clear(); redraw(); }
+    else if (e.key === "ArrowLeft") moveFocus(-1, 0);
+    else if (e.key === "ArrowRight") moveFocus(1, 0);
+    else if (e.key === "ArrowUp") moveFocus(0, -1);
+    else if (e.key === "ArrowDown") moveFocus(0, 1);
+    else handled = false;
+    if (handled) {
+      // keep Jupyter's own shortcuts (a, z, 1-6...) from firing
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+
+  parentSelect.addEventListener("change", () => model.send({ kind: "parent", id: parentSelect.value }));
+  for (const button of [modeSuggest, modeBlind]) {
+    button.addEventListener("click", () => model.send({ kind: "mode", mode: button.dataset.mode }));
+  }
+  threshold.addEventListener("input", () => {
+    model.set("threshold", Number(threshold.value));
+    model.save_changes();
+    thresholdValue.textContent = Number(threshold.value).toFixed(2);
+    redraw();
+  });
+  acceptView.addEventListener("click", () => sendAccept(cellsInView()));
+  nextButton.addEventListener("click", () => model.send({ kind: "next" }));
+  undoButton.addEventListener("click", () => model.send({ kind: "undo" }));
+
+  // ---- model changes ----------------------------------------------------
+  function loadOverview() {
+    image.onload = () => {
+      if (shownParent !== get("parent_id") && fit()) shownParent = get("parent_id");
+      redraw();
+    };
+    image.src = get("_overview");
+  }
+
+  const handlers = {
+    "change:_overview": loadOverview,
+    "change:_cells": () => { selection.clear(); redraw(); },
+    "change:_cell_labels": redraw,
+    "change:_cell_suggestions": redraw,
+    "change:_focus": () => { renderSide(); redraw(); },
+    "change:_focus_image": renderSide,
+    "change:_focus_info": renderSide,
+    "change:_query": () => {
+      const q = get("_query");
+      if (q >= 0) { centreOn(q); redraw(); }
+    },
+    "change:_stats": () => { renderBar(); renderSide(); },
+    "change:mode": () => { renderBar(); renderSide(); redraw(); },
+    "change:threshold": () => { renderBar(); redraw(); },
+    "change:parent_id": renderBar,
+    "change:parent_ids": renderBar,
+  };
+  for (const [event, fn] of Object.entries(handlers)) model.on(event, fn);
+
+  const resize = new ResizeObserver(() => {
+    if (shownParent !== get("parent_id") && image.complete && image.naturalWidth && fit()) {
+      shownParent = get("parent_id");
+    }
+    redraw();
+  });
+  resize.observe(stage);
+
+  loadOverview();
+  renderBar();
+  renderSide();
+
+  return () => {
+    resize.disconnect();
+    for (const [event, fn] of Object.entries(handlers)) model.off(event, fn);
+  };
+}
+
+export default { render };

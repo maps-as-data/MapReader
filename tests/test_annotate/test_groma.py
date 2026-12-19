@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+from PIL import Image
+
+from mapreader.annotate.groma import Groma
+
+
+@pytest.fixture
+def map_dfs(tmp_path):
+    # a 6 x 4 "map" of 10 x 10 patches: left half red, right half blue
+    parent = Image.new("RGB", (60, 40), "red")
+    parent.paste(Image.new("RGB", (30, 40), "blue"), (30, 0))
+    parent_path = tmp_path / "map_1.png"
+    parent.save(parent_path)
+
+    (tmp_path / "patches").mkdir()
+    rows = []
+    for row in range(4):
+        for col in range(6):
+            bounds = (col * 10, row * 10, col * 10 + 10, row * 10 + 10)
+            image_id = (
+                f"patch-{bounds[0]}-{bounds[1]}-{bounds[2]}-{bounds[3]}-#map_1.png#.png"
+            )
+            path = tmp_path / "patches" / image_id
+            parent.crop(bounds).save(path)
+            rows.append(
+                {
+                    "image_id": image_id,
+                    "image_path": str(path),
+                    "parent_id": "map_1.png",
+                    "pixel_bounds": bounds,
+                }
+            )
+    patch_df = pd.DataFrame(rows).set_index("image_id")
+    parent_df = pd.DataFrame(
+        {"image_id": ["map_1.png"], "image_path": [str(parent_path)]}
+    ).set_index("image_id")
+    return parent_df, patch_df, tmp_path
+
+
+@pytest.fixture
+def groma(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    return Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="test",
+        retrain_every=4,
+    )
+
+
+def cells(groma, image_ids):
+    """Returns the cell numbers (as used by the browser) of the given patches."""
+    order = list(groma.patch_df.index[groma._rows])
+    return [order.index(x) for x in image_ids]
+
+
+def left(groma):
+    return [
+        x for x in groma.patch_df.index if groma.patch_df.loc[x, "pixel_bounds"][0] < 30
+    ]
+
+
+def right(groma):
+    return [
+        x
+        for x in groma.patch_df.index
+        if groma.patch_df.loc[x, "pixel_bounds"][0] >= 30
+    ]
+
+
+def test_init(groma, map_dfs):
+    _, _, tmp_path = map_dfs
+    assert len(groma) == 24
+    assert groma.labels == ["red", "blue"]
+    assert groma.mode == "suggest"
+    assert groma.parent_id == "map_1.png"
+    assert groma._parent_size == [60, 40]
+    assert len(groma._cells) == 24
+    assert groma._cell_labels == [-1] * 24
+    assert groma._overview.startswith("data:image/jpeg;base64,")
+    assert groma.annotations_file == f"{tmp_path}/annotations/task_#test#.csv"
+    # no labels yet, so no suggestions
+    assert groma._cell_suggestions == [[-1, 0.0]] * 24
+
+
+def test_init_from_csv(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    patch_df.to_csv(tmp_path / "patch_df.csv")
+    groma = Groma(
+        patch_df=f"{tmp_path}/patch_df.csv",
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    assert groma.patch_df["pixel_bounds"].iloc[0] == (0, 0, 10, 10)
+    # no parent_df, so the parent is pieced together from its patches
+    assert groma._parent_size == [60, 40]
+    assert groma.augur is None
+
+
+def test_init_errors(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    with pytest.raises(ValueError, match="between 1 and 9"):
+        Groma(patch_df=patch_df, labels=[str(i) for i in range(10)])
+    with pytest.raises(ValueError, match="mode"):
+        Groma(patch_df=patch_df, labels=["a"], mode="other")
+    with pytest.raises(ValueError, match="column: pixel_bounds"):
+        Groma(patch_df=patch_df.drop(columns="pixel_bounds"), labels=["a"])
+    with pytest.raises(ValueError, match="one row per patch"):
+        Groma(patch_df=patch_df, labels=["a"], features=np.zeros((3, 2)))
+
+
+def test_label_and_save(groma):
+    first = groma.patch_df.index[0]
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, [first]), "label": 0}, []
+    )
+    assert groma.patch_df.loc[first, "label"] == "red"
+    assert groma.patch_df.loc[first, "source"] == "human"
+    assert groma._cell_labels[cells(groma, [first])[0]] == 0
+    assert groma._stats["human"] == 1
+
+    saved = pd.read_csv(groma.annotations_file, index_col=0)
+    assert list(saved.columns) == [
+        "label",
+        "image_path",
+        "parent_id",
+        "pixel_bounds",
+        "source",
+        "suggested_label",
+        "confidence",
+        "model_version",
+        "annotated_at",
+    ]
+    assert saved.loc[first, "label"] == "red"
+
+
+def test_clear_and_undo(groma):
+    ids = list(groma.patch_df.index[:3])
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, ids), "label": 1}, []
+    )
+    groma._handle_msg(None, {"kind": "clear", "cells": cells(groma, ids[:1])}, [])
+    assert pd.isna(groma.patch_df.loc[ids[0], "label"])
+    assert groma._stats["labelled"] == 2
+    groma._handle_msg(None, {"kind": "undo"}, [])
+    assert groma.patch_df.loc[ids[0], "label"] == "blue"
+    groma.undo()
+    assert groma._stats["labelled"] == 0
+    assert len(groma.get_labelled_data()) == 0
+
+
+def test_suggest_and_accept(groma):
+    red, blue = left(groma), right(groma)
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    # retrain_every=4, so suggestions are ready now
+    assert groma.augur.version == 1
+    suggestions = dict(zip(groma.patch_df.index[groma._rows], groma._cell_suggestions))
+    assert all(suggestions[x][0] == 0 for x in red)
+    assert all(suggestions[x][0] == 1 for x in blue)
+
+    groma.threshold = 0.5
+    assert groma._stats["acceptable"] == 20
+    n = groma.accept()
+    assert n == 20
+    labelled = groma.get_labelled_data()
+    assert (labelled.loc[red, "label"] == "red").all()
+    assert (labelled.loc[blue, "label"] == "blue").all()
+    assert (labelled["source"] == "accepted").sum() == 20
+    assert groma._stats["accepted"] == 20
+
+    # one bulk accept is one undo step, across labels
+    groma.undo()
+    assert groma._stats["labelled"] == 4
+
+
+def test_accept_respects_threshold(groma):
+    red, blue = left(groma), right(groma)
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    _, confidence = groma.augur.suggest()
+    unlabelled = groma._y < 0
+    groma.threshold = float(np.median(confidence[unlabelled]))
+    expected = int((unlabelled & (confidence >= groma.threshold)).sum())
+    assert groma._stats["acceptable"] == expected
+    # accepting a selection only takes the patches at or above the threshold
+    groma._handle_msg(None, {"kind": "accept", "cells": list(range(24))}, [])
+    assert groma._stats["accepted"] == expected
+    assert groma.accept(threshold=1.01) == 0
+
+
+def test_blind_mode(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    groma = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        mode="blind",
+        retrain_every=2,
+    )
+    red, blue = left(groma), right(groma)
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    # a model is fitted, but its suggestions are hidden and cannot be accepted
+    assert groma.augur.version >= 1
+    assert groma._cell_suggestions == [[-1, 0.0]] * 24
+    assert groma.accept(threshold=0) == 0
+
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, [red[5]]), "label": 0}, []
+    )
+    row = groma.patch_df.loc[red[5]]
+    assert row["source"] == "human_blind"
+    # the hidden suggestion is recorded, for an unbiased calibration check
+    assert row["suggested_label"] == "red"
+    assert groma.calibration()["n"].sum() == 1
+
+    groma._handle_msg(None, {"kind": "mode", "mode": "suggest"}, [])
+    assert groma._cell_suggestions != [[-1, 0.0]] * 24
+
+
+def test_next_and_focus(groma):
+    groma.next()
+    assert groma._query >= 0
+    assert groma._focus == groma._query
+    assert groma._focus_image.startswith("data:image/png;base64,")
+    assert groma._cell_labels[groma._query] == -1
+
+    groma._handle_msg(None, {"kind": "focus", "cell": 3}, [])
+    assert groma._focus == 3
+    assert groma._focus_info["id"] == groma.patch_df.index[groma._rows[3]]
+
+
+def test_resume(groma, map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    red = left(groma)
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:3]), "label": 0}, []
+    )
+    resumed = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="test",
+    )
+    assert resumed._stats["labelled"] == 3
+    assert (resumed.patch_df.loc[red[:3], "source"] == "human").all()
+
+
+def test_set_suggestions(groma):
+    probs = pd.DataFrame(0.0, index=groma.patch_df.index, columns=["red", "blue"])
+    probs["blue"] = 1.0
+    groma.set_suggestions(probs)
+    assert groma.retrain_every is None
+    assert all(k == 1 for k, _ in groma._cell_suggestions)
+    with pytest.raises(ValueError, match="one row per patch"):
+        groma.set_suggestions(np.zeros((2, 2)))
+
+
+def test_get_labelled_data(groma):
+    ids = list(groma.patch_df.index[:2])
+    groma._handle_msg(
+        None, {"kind": "label", "cells": cells(groma, ids), "label": 1}, []
+    )
+    labelled = groma.get_labelled_data(index_labels=True, provenance=False)
+    assert list(labelled.columns) == [
+        "label",
+        "image_path",
+        "parent_id",
+        "pixel_bounds",
+    ]
+    assert (labelled["label"] == 1).all()
+    assert list(
+        groma.get_labelled_data(include_paths=False, provenance=False).columns
+    ) == [
+        "label",
+        "parent_id",
+        "pixel_bounds",
+    ]
