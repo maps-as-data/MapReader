@@ -243,7 +243,11 @@ function render({ model, el }) {
       );
     };
     if (hover >= 0 && hover !== focus) ring(hover, "rgba(20,20,30,0.5)", 1.5);
-    if (focus >= 0) ring(focus, "#e8a200", 3);
+    if (focus >= 0) {
+      // black and white double ring: visible on any label colour
+      ring(focus, "#ffffff", 5);
+      ring(focus, "#111111", 2.5);
+    }
 
     if (drag && drag.kind === "box") {
       ctx.setLineDash([5, 4]);

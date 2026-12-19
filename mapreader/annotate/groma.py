@@ -27,16 +27,18 @@ from .augur import (
     resnet18_features,
 )
 
+# Okabe-Ito palette (distinguishable with the common kinds of colour blindness),
+# ordered so that the first labels contrast best on map paper
 COLOURS = [
-    "#4e79a7",
-    "#f28e2b",
-    "#e15759",
-    "#59a14f",
-    "#b07aa1",
-    "#edc948",
-    "#76b7b2",
-    "#ff9da7",
-    "#9c755f",
+    "#0072B2",
+    "#E69F00",
+    "#009E73",
+    "#CC79A7",
+    "#56B4E9",
+    "#D55E00",
+    "#F0E442",
+    "#000000",
+    "#999999",
 ]
 PROVENANCE_COLS = [
     "source",
