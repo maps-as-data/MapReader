@@ -89,4 +89,4 @@ jobs:
 
       - name: Test with pytest
         run: |
-          python -m pytest ./tests
+          python -m pytest ./tests --durations=15
