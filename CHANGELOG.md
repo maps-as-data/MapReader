@@ -14,6 +14,10 @@ The following table shows which versions of MapReader are compatible with which 
 ## Pre-release
 _Add new changes here_
 
+### Changed
+
+- Show the 15 slowest tests in the CI test output ([#593](https://github.com/maps-as-data/MapReader/pull/593))
+
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
