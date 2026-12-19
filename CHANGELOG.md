@@ -16,6 +16,7 @@ _Add new changes here_
 
 ### Fixed
 
+- Fix docs links and paths that pointed to the removed `worked_examples` directory
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 
 ### Added
