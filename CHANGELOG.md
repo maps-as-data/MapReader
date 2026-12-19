@@ -16,7 +16,7 @@ _Add new changes here_
 
 ### Changed
 
-- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request ([#592](https://github.com/maps-as-data/MapReader/pull/592))
+- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request, on Python 3.11 and 3.12 since Python 3.9 is no longer available on GitHub's runners ([#592](https://github.com/maps-as-data/MapReader/pull/592))
 
 ### Fixed
 
