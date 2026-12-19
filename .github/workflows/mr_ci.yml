@@ -2,7 +2,9 @@
 name: Units Tests
 
 on:
-  # Manual trigger only
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 # Cancel existing tests on the same PR if a new commit is added to a pull request
