@@ -48,7 +48,33 @@ PROVENANCE_COLS = [
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
-class Groma(anywidget.AnyWidget):
+class _GromaView(anywidget.AnyWidget):
+    """The browser side of ``Groma``: state shared with ``static/groma.js``."""
+
+    _esm = STATIC / "groma.js"
+    _css = STATIC / "groma.css"
+
+    labels = traitlets.List(traitlets.Unicode()).tag(sync=True)
+    colours = traitlets.List(traitlets.Unicode()).tag(sync=True)
+    mode = traitlets.Unicode("suggest").tag(sync=True)
+    threshold = traitlets.Float(0.9).tag(sync=True)
+    parent_ids = traitlets.List(traitlets.Unicode()).tag(sync=True)
+    parent_id = traitlets.Unicode("").tag(sync=True)
+
+    _overview = traitlets.Unicode("").tag(sync=True)
+    _parent_size = traitlets.List(traitlets.Float(), [0, 0]).tag(sync=True)
+    _cells = traitlets.List().tag(sync=True)
+    _cell_labels = traitlets.List(traitlets.Int()).tag(sync=True)
+    _cell_sources = traitlets.List(traitlets.Unicode()).tag(sync=True)
+    _cell_suggestions = traitlets.List().tag(sync=True)
+    _focus = traitlets.Int(-1).tag(sync=True)
+    _focus_image = traitlets.Unicode("").tag(sync=True)
+    _focus_info = traitlets.Dict().tag(sync=True)
+    _query = traitlets.Int(-1).tag(sync=True)
+    _stats = traitlets.Dict().tag(sync=True)
+
+
+class Groma:
     """
     A map-first annotator: shows whole parent images with their patch grid,
     lets you label many patches at once and suggests labels for the rest
@@ -110,28 +136,6 @@ class Groma(anywidget.AnyWidget):
         9 entries or ``mode`` is not "suggest" or "blind".
     """
 
-    _esm = STATIC / "groma.js"
-    _css = STATIC / "groma.css"
-
-    labels = traitlets.List(traitlets.Unicode()).tag(sync=True)
-    colours = traitlets.List(traitlets.Unicode()).tag(sync=True)
-    mode = traitlets.Unicode("suggest").tag(sync=True)
-    threshold = traitlets.Float(0.9).tag(sync=True)
-    parent_ids = traitlets.List(traitlets.Unicode()).tag(sync=True)
-    parent_id = traitlets.Unicode("").tag(sync=True)
-
-    _overview = traitlets.Unicode("").tag(sync=True)
-    _parent_size = traitlets.List(traitlets.Float(), [0, 0]).tag(sync=True)
-    _cells = traitlets.List().tag(sync=True)
-    _cell_labels = traitlets.List(traitlets.Int()).tag(sync=True)
-    _cell_sources = traitlets.List(traitlets.Unicode()).tag(sync=True)
-    _cell_suggestions = traitlets.List().tag(sync=True)
-    _focus = traitlets.Int(-1).tag(sync=True)
-    _focus_image = traitlets.Unicode("").tag(sync=True)
-    _focus_info = traitlets.Dict().tag(sync=True)
-    _query = traitlets.Int(-1).tag(sync=True)
-    _stats = traitlets.Dict().tag(sync=True)
-
     def __init__(
         self,
         patch_df: str | pathlib.Path | pd.DataFrame,
@@ -150,10 +154,7 @@ class Groma(anywidget.AnyWidget):
         overview_size: int = 2048,
         patch_paths_col: str = "image_path",
         label_col: str = "label",
-        **kwargs,
     ):
-        super().__init__(**kwargs)
-
         if labels is None:
             labels = []
         if not isinstance(labels, list):
@@ -163,6 +164,8 @@ class Groma(anywidget.AnyWidget):
             raise ValueError("[ERROR] ``labels`` must have between 1 and 9 labels.")
         if mode not in ["suggest", "blind"]:
             raise ValueError('[ERROR] ``mode`` must be "suggest" or "blind".')
+
+        self._view = _GromaView()
 
         patch_df = self._load_df(patch_df, "patch_df")
         for col in [patch_paths_col, "parent_id", "pixel_bounds"]:
@@ -220,19 +223,59 @@ class Groma(anywidget.AnyWidget):
             )
 
         parent_ids = [str(x) for x in pd.unique(patch_df["parent_id"])]
-        with self.hold_sync():
-            self.labels = labels
-            self.colours = COLOURS[: len(labels)]
-            self.mode = mode
-            self.threshold = threshold
-            self.parent_ids = parent_ids
+        with self._view.hold_sync():
+            self._view.labels = labels
+            self._view.colours = COLOURS[: len(labels)]
+            self._view.mode = mode
+            self._view.threshold = threshold
+            self._view.parent_ids = parent_ids
 
-        self.on_msg(self._on_custom_msg)
+        self._view.on_msg(self._on_custom_msg)
+        self._view.observe(self._on_threshold, names="threshold")
+        self._view.observe(self._on_mode, names="mode")
         self.retrain()
         self._show_parent(parent_ids[0])
 
     def __len__(self):
         return len(self.patch_df)
+
+    def _repr_mimebundle_(self, **kwargs):
+        bundle = self._view._repr_mimebundle_(**kwargs)
+        data, metadata = bundle if isinstance(bundle, tuple) else (bundle, {})
+        data[
+            "text/plain"
+        ] = f"Groma: {self._view._stats.get('labelled', 0)} of {len(self)} patches labelled"
+        return data, metadata
+
+    @property
+    def labels(self) -> list:
+        """The labels to annotate with."""
+        return list(self._view.labels)
+
+    @property
+    def parent_id(self) -> str:
+        """The ID of the parent image shown."""
+        return self._view.parent_id
+
+    @property
+    def mode(self) -> str:
+        """ "suggest" to show suggestions, or "blind" to hide them."""
+        return self._view.mode
+
+    @mode.setter
+    def mode(self, mode: str) -> None:
+        if mode not in ["suggest", "blind"]:
+            raise ValueError('[ERROR] ``mode`` must be "suggest" or "blind".')
+        self._view.mode = mode
+
+    @property
+    def threshold(self) -> float:
+        """Confidence at or above which suggestions can be accepted in bulk."""
+        return self._view.threshold
+
+    @threshold.setter
+    def threshold(self, threshold: float) -> None:
+        self._view.threshold = threshold
 
     @staticmethod
     def _load_df(df: str | pathlib.Path | pd.DataFrame, name: str) -> pd.DataFrame:
@@ -359,38 +402,40 @@ class Groma(anywidget.AnyWidget):
         self._rows = rows[order]
 
         overview, size = self._get_overview(parent_id)
-        with self.hold_sync():
-            self.parent_id = parent_id
-            self._overview = overview
-            self._parent_size = size
-            self._cells = [
+        with self._view.hold_sync():
+            self._view.parent_id = parent_id
+            self._view._overview = overview
+            self._view._parent_size = size
+            self._view._cells = [
                 [float(v) for v in self.patch_df["pixel_bounds"].iloc[row]]
                 for row in self._rows
             ]
-            self._focus = -1
-            self._focus_image = ""
-            self._focus_info = {}
-            self._query = -1
+            self._view._focus = -1
+            self._view._focus_image = ""
+            self._view._focus_info = {}
+            self._view._query = -1
             self._push_cells()
             self._push_suggestions()
 
     def _push_cells(self) -> None:
         """Sends the labels and their sources for the current parent."""
         sources = self.patch_df["source"].iloc[self._rows]
-        with self.hold_sync():
-            self._cell_labels = [int(v) for v in self._y[self._rows]]
-            self._cell_sources = [s if isinstance(s, str) else "" for s in sources]
+        with self._view.hold_sync():
+            self._view._cell_labels = [int(v) for v in self._y[self._rows]]
+            self._view._cell_sources = [
+                s if isinstance(s, str) else "" for s in sources
+            ]
             self._push_stats()
 
     def _push_suggestions(self) -> None:
         """Sends the suggestions for the current parent (none in blind mode)."""
         suggestions = self.augur.suggest() if self.augur is not None else None
-        with self.hold_sync():
+        with self._view.hold_sync():
             if suggestions is None or self.mode == "blind":
-                self._cell_suggestions = [[-1, 0.0]] * len(self._rows)
+                self._view._cell_suggestions = [[-1, 0.0]] * len(self._rows)
             else:
                 label_idx, confidence = suggestions
-                self._cell_suggestions = [
+                self._view._cell_suggestions = [
                     [int(label_idx[row]), round(float(confidence[row]), 3)]
                     for row in self._rows
                 ]
@@ -403,7 +448,7 @@ class Groma(anywidget.AnyWidget):
         acceptable = 0
         if suggestions is not None and self.mode == "suggest":
             acceptable = int((unlabelled & (suggestions[1] >= self.threshold)).sum())
-        self._stats = {
+        self._view._stats = {
             "total": len(self._y),
             "labelled": int((~unlabelled).sum()),
             "human": int(sources.isin(["human", "human_blind"]).sum()),
@@ -413,15 +458,11 @@ class Groma(anywidget.AnyWidget):
             "model_version": self.augur.version if self.augur is not None else 0,
         }
 
-    @traitlets.observe("threshold")
     def _on_threshold(self, change):
         if self._rows.size:
             self._push_stats()
 
-    @traitlets.observe("mode")
     def _on_mode(self, change):
-        if change["new"] not in ["suggest", "blind"]:
-            raise ValueError('[ERROR] ``mode`` must be "suggest" or "blind".')
         if self._rows.size:
             self._push_suggestions()
 
@@ -502,7 +543,7 @@ class Groma(anywidget.AnyWidget):
     def _set_focus(self, cell: int) -> None:
         """Shows a patch at full resolution in the side panel."""
         if not 0 <= cell < len(self._rows):
-            self._focus = -1
+            self._view._focus = -1
             return
         row = self._rows[cell]
         patch = self.patch_df.iloc[row]
@@ -519,10 +560,10 @@ class Groma(anywidget.AnyWidget):
         if suggestions is not None and self.mode == "suggest":
             info["suggested"] = self.labels[suggestions[0][row]]
             info["confidence"] = round(float(suggestions[1][row]), 3)
-        with self.hold_sync():
-            self._focus = cell
-            self._focus_image = self._to_data_url(img)
-            self._focus_info = info
+        with self._view.hold_sync():
+            self._view._focus = cell
+            self._view._focus_image = self._to_data_url(img)
+            self._view._focus_info = info
 
     def _auto_save(self) -> None:
         os.makedirs(self.annotations_dir, exist_ok=True)
@@ -530,7 +571,7 @@ class Groma(anywidget.AnyWidget):
 
     def annotate(self) -> None:
         """Displays the annotator."""
-        display(self)
+        display(self._view)
 
     def retrain(self) -> bool:
         """
@@ -626,7 +667,7 @@ class Groma(anywidget.AnyWidget):
             self._show_parent(parent_id)
         cell = int(np.flatnonzero(self._rows == row)[0])
         self._set_focus(cell)
-        self._query = cell
+        self._view._query = cell
 
     def undo(self) -> None:
         """Undoes the last change."""

@@ -80,13 +80,26 @@ def test_init(groma, map_dfs):
     assert groma.labels == ["red", "blue"]
     assert groma.mode == "suggest"
     assert groma.parent_id == "map_1.png"
-    assert groma._parent_size == [60, 40]
-    assert len(groma._cells) == 24
-    assert groma._cell_labels == [-1] * 24
-    assert groma._overview.startswith("data:image/jpeg;base64,")
+    assert groma._view._parent_size == [60, 40]
+    assert len(groma._view._cells) == 24
+    assert groma._view._cell_labels == [-1] * 24
+    assert groma._view._overview.startswith("data:image/jpeg;base64,")
     assert groma.annotations_file == f"{tmp_path}/annotations/task_#test#.csv"
     # no labels yet, so no suggestions
-    assert groma._cell_suggestions == [[-1, 0.0]] * 24
+    assert groma._view._cell_suggestions == [[-1, 0.0]] * 24
+
+
+def test_display(groma):
+    # Groma is a plain object that displays its widget, so ipywidgets' internals
+    # cannot clash with its own methods
+    import ipywidgets
+
+    assert not isinstance(groma, ipywidgets.Widget)
+    data, _ = groma._repr_mimebundle_()
+    assert "application/vnd.jupyter.widget-view+json" in data
+    assert data["text/plain"] == "Groma: 0 of 24 patches labelled"
+    with pytest.raises(ValueError, match="mode"):
+        groma.mode = "other"
 
 
 def test_init_from_csv(map_dfs):
@@ -100,7 +113,7 @@ def test_init_from_csv(map_dfs):
     )
     assert groma.patch_df["pixel_bounds"].iloc[0] == (0, 0, 10, 10)
     # no parent_df, so the parent is pieced together from its patches
-    assert groma._parent_size == [60, 40]
+    assert groma._view._parent_size == [60, 40]
     assert groma.augur is None
 
 
@@ -123,8 +136,8 @@ def test_label_and_save(groma):
     )
     assert groma.patch_df.loc[first, "label"] == "red"
     assert groma.patch_df.loc[first, "source"] == "human"
-    assert groma._cell_labels[cells(groma, [first])[0]] == 0
-    assert groma._stats["human"] == 1
+    assert groma._view._cell_labels[cells(groma, [first])[0]] == 0
+    assert groma._view._stats["human"] == 1
 
     saved = pd.read_csv(groma.annotations_file, index_col=0)
     assert list(saved.columns) == [
@@ -148,11 +161,11 @@ def test_clear_and_undo(groma):
     )
     groma._on_custom_msg(None, {"kind": "clear", "cells": cells(groma, ids[:1])}, [])
     assert pd.isna(groma.patch_df.loc[ids[0], "label"])
-    assert groma._stats["labelled"] == 2
+    assert groma._view._stats["labelled"] == 2
     groma._on_custom_msg(None, {"kind": "undo"}, [])
     assert groma.patch_df.loc[ids[0], "label"] == "blue"
     groma.undo()
-    assert groma._stats["labelled"] == 0
+    assert groma._view._stats["labelled"] == 0
     assert len(groma.get_labelled_data()) == 0
 
 
@@ -166,23 +179,25 @@ def test_suggest_and_accept(groma):
     )
     # retrain_every=4, so suggestions are ready now
     assert groma.augur.version == 1
-    suggestions = dict(zip(groma.patch_df.index[groma._rows], groma._cell_suggestions))
+    suggestions = dict(
+        zip(groma.patch_df.index[groma._rows], groma._view._cell_suggestions)
+    )
     assert all(suggestions[x][0] == 0 for x in red)
     assert all(suggestions[x][0] == 1 for x in blue)
 
     groma.threshold = 0.5
-    assert groma._stats["acceptable"] == 20
+    assert groma._view._stats["acceptable"] == 20
     n = groma.accept()
     assert n == 20
     labelled = groma.get_labelled_data()
     assert (labelled.loc[red, "label"] == "red").all()
     assert (labelled.loc[blue, "label"] == "blue").all()
     assert (labelled["source"] == "accepted").sum() == 20
-    assert groma._stats["accepted"] == 20
+    assert groma._view._stats["accepted"] == 20
 
     # one bulk accept is one undo step, across labels
     groma.undo()
-    assert groma._stats["labelled"] == 4
+    assert groma._view._stats["labelled"] == 4
 
 
 def test_accept_respects_threshold(groma):
@@ -197,10 +212,10 @@ def test_accept_respects_threshold(groma):
     unlabelled = groma._y < 0
     groma.threshold = float(np.median(confidence[unlabelled]))
     expected = int((unlabelled & (confidence >= groma.threshold)).sum())
-    assert groma._stats["acceptable"] == expected
+    assert groma._view._stats["acceptable"] == expected
     # accepting a selection only takes the patches at or above the threshold
     groma._on_custom_msg(None, {"kind": "accept", "cells": list(range(24))}, [])
-    assert groma._stats["accepted"] == expected
+    assert groma._view._stats["accepted"] == expected
     assert groma.accept(threshold=1.01) == 0
 
 
@@ -223,7 +238,7 @@ def test_blind_mode(map_dfs):
     )
     # a model is fitted, but its suggestions are hidden and cannot be accepted
     assert groma.augur.version >= 1
-    assert groma._cell_suggestions == [[-1, 0.0]] * 24
+    assert groma._view._cell_suggestions == [[-1, 0.0]] * 24
     assert groma.accept(threshold=0) == 0
 
     groma._on_custom_msg(
@@ -236,19 +251,19 @@ def test_blind_mode(map_dfs):
     assert groma.calibration()["n"].sum() == 1
 
     groma._on_custom_msg(None, {"kind": "mode", "mode": "suggest"}, [])
-    assert groma._cell_suggestions != [[-1, 0.0]] * 24
+    assert groma._view._cell_suggestions != [[-1, 0.0]] * 24
 
 
 def test_next_and_focus(groma):
     groma.next()
-    assert groma._query >= 0
-    assert groma._focus == groma._query
-    assert groma._focus_image.startswith("data:image/png;base64,")
-    assert groma._cell_labels[groma._query] == -1
+    assert groma._view._query >= 0
+    assert groma._view._focus == groma._view._query
+    assert groma._view._focus_image.startswith("data:image/png;base64,")
+    assert groma._view._cell_labels[groma._view._query] == -1
 
     groma._on_custom_msg(None, {"kind": "focus", "cell": 3}, [])
-    assert groma._focus == 3
-    assert groma._focus_info["id"] == groma.patch_df.index[groma._rows[3]]
+    assert groma._view._focus == 3
+    assert groma._view._focus_info["id"] == groma.patch_df.index[groma._rows[3]]
 
 
 def test_resume(groma, map_dfs):
@@ -264,7 +279,7 @@ def test_resume(groma, map_dfs):
         annotations_dir=f"{tmp_path}/annotations",
         username="test",
     )
-    assert resumed._stats["labelled"] == 3
+    assert resumed._view._stats["labelled"] == 3
     assert (resumed.patch_df.loc[red[:3], "source"] == "human").all()
 
 
@@ -273,7 +288,7 @@ def test_set_suggestions(groma):
     probs["blue"] = 1.0
     groma.set_suggestions(probs)
     assert groma.retrain_every is None
-    assert all(k == 1 for k, _ in groma._cell_suggestions)
+    assert all(k == 1 for k, _ in groma._view._cell_suggestions)
     with pytest.raises(ValueError, match="one row per patch"):
         groma.set_suggestions(np.zeros((2, 2)))
 
@@ -303,7 +318,7 @@ def test_get_labelled_data(groma):
 def test_messages_from_browser(groma):
     # messages arrive through ipywidgets' own handler, as they do in Jupyter
     def from_browser(data):
-        groma._handle_msg({"content": {"data": data}, "buffers": []})
+        groma._view._handle_msg({"content": {"data": data}, "buffers": []})
 
     first = groma.patch_df.index[0]
     from_browser(
