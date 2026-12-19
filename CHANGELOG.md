@@ -14,6 +14,10 @@ The following table shows which versions of MapReader are compatible with which 
 ## Pre-release
 _Add new changes here_
 
+### Changed
+
+- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request
+
 ### Fixed
 
 - Mock the ViTAE predictor in the MapTextPipeline tests, so they no longer run the real model ([#594](https://github.com/maps-as-data/MapReader/pull/594))
