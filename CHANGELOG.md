@@ -16,7 +16,7 @@ _Add new changes here_
 
 ### Changed
 
-- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request
+- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request ([#592](https://github.com/maps-as-data/MapReader/pull/592))
 
 ### Fixed
 
