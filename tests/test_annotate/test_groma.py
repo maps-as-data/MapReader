@@ -491,3 +491,81 @@ def test_colours(map_dfs):
     assert groma._view.colours == ["#111111", "#222222"]
     with pytest.raises(ValueError, match="one colour per label"):
         Groma(patch_df=patch_df, labels=["a", "b"], colours=["#111111"], features=None)
+
+
+def test_review(groma):
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:3]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma._on_custom_msg(None, {"kind": "review", "label": 0, "show": "all"}, [])
+    review = groma._view._review
+    assert review["total"] == 3
+    assert [item["id"] for item in review["items"]] == red[:3]
+    assert review["items"][0]["thumb"].startswith("data:image/jpeg;base64,")
+
+    # relabelling from the review sheet addresses patches by row; the item
+    # stays on the page with its new label
+    row = review["items"][0]["row"]
+    groma._on_custom_msg(None, {"kind": "label", "rows": [row], "label": 1}, [])
+    assert groma.patch_df.iloc[row]["label"] == "blue"
+    assert groma._view._review["items"][0]["label"] == 1
+    assert groma._view._review["total"] == 3
+
+    # a new query drops it
+    groma.review(label="red")
+    assert groma._view._review["total"] == 2
+    groma.review(show="human")
+    assert groma._view._review["total"] == 5
+
+    groma._on_custom_msg(None, {"kind": "close_review"}, [])
+    assert groma._view._review == {}
+    with pytest.raises(ValueError, match="show"):
+        groma.review(show="other")
+    with pytest.raises(ValueError, match="not in"):
+        groma.review(label="green")
+
+
+def test_review_accepted_least_sure_first(groma):
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma.accept(threshold=0)
+    groma.review(show="accepted")
+    confidence = [item["confidence"] for item in groma._view._review["items"]]
+    assert len(confidence) == 20
+    assert confidence == sorted(confidence)
+
+
+def test_review_unsure_and_pages(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    big = pd.concat(
+        [
+            patch_df.rename(index=lambda x, i=i: f"{i}-{x}").assign(
+                parent_id=f"map_{i}.png"
+            )
+            for i in range(3)
+        ]
+    )
+    groma = Groma(
+        patch_df=big,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    groma._toggle_unsure(np.arange(len(big)))
+    groma.review(show="unsure", page=1)
+    review = groma._view._review
+    assert (review["total"], review["pages"], review["page"]) == (72, 2, 1)
+    assert len(review["items"]) == 24
+    assert all(item["unsure"] for item in review["items"])
+    # pages are clamped
+    groma.review(show="unsure", page=9)
+    assert groma._view._review["page"] == 1

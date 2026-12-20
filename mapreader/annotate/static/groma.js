@@ -20,6 +20,9 @@ const KEYS_HELP = [
   ["z", "undo"],
   ["f", "fit sheet"],
   ["h", "hide/show overlay"],
+  ["r", "review sheet / map"],
+  ["[ ]", "previous / next page (review)"],
+  ["enter", "show on map (review)"],
   ["esc", "clear selection"],
 ];
 
@@ -53,10 +56,13 @@ function render({ model, el }) {
   const acceptView = h("button", { class: "groma-btn groma-primary", title: "Accept every suggestion in view at or above the threshold (A)" });
   const nextButton = h("button", { class: "groma-btn", title: "Jump to the patch augur is least sure about (n)" }, "Next \u2192");
   const undoButton = h("button", { class: "groma-btn", title: "Undo (z)" }, "Undo");
+  const viewMap = h("button", { class: "groma-seg on" }, "Map");
+  const viewReview = h("button", { class: "groma-seg", title: "Check and correct labels in a grid (r)" }, "Review");
 
   const bar = h(
     "div",
     { class: "groma-bar" },
+    h("div", { class: "groma-segs" }, viewMap, viewReview),
     parentSelect,
     chips,
     h("div", { class: "groma-spacer" }),
@@ -69,6 +75,38 @@ function render({ model, el }) {
 
   const canvas = h("canvas", { class: "groma-canvas" });
   const stage = h("div", { class: "groma-stage" }, canvas);
+  const reviewLabel = h("select", { title: "Label" });
+  const reviewShow = h(
+    "select",
+    { title: "Which patches" },
+    ...[
+      ["all", "All labelled"],
+      ["human", "Labelled by hand"],
+      ["accepted", "Accepted suggestions (least sure first)"],
+      ["unsure", "Marked unsure"],
+      ["notes", "With notes"],
+    ].map(([v, t]) => h("option", { value: v }, t)),
+  );
+  const reviewPrev = h("button", { class: "groma-btn", title: "Previous page ([)" }, "\u2039");
+  const reviewNext = h("button", { class: "groma-btn", title: "Next page (])" }, "\u203a");
+  const reviewPage = h("span", { class: "groma-muted" });
+  const reviewGrid = h("div", { class: "groma-grid" });
+  const review = h(
+    "div",
+    { class: "groma-review" },
+    h(
+      "div",
+      { class: "groma-review-head" },
+      reviewLabel,
+      reviewShow,
+      h("div", { class: "groma-spacer" }),
+      h("span", { class: "groma-muted" }, "click to select \u00b7 1\u20139 relabel \u00b7 double-click to show on map"),
+      reviewPrev,
+      reviewPage,
+      reviewNext,
+    ),
+    reviewGrid,
+  );
   const focusImg = h("img", { class: "groma-focus-img", alt: "" });
   const focusInfo = h("div", { class: "groma-focus-info" });
   const unsureButton = h("button", { class: "groma-btn groma-unsure", title: "Mark as unsure (u)" }, "? Unsure");
@@ -92,7 +130,7 @@ function render({ model, el }) {
     help,
   );
   const progress = h("div", { class: "groma-progress" });
-  root.append(bar, h("div", { class: "groma-main" }, stage, side), progress, toast);
+  root.append(bar, h("div", { class: "groma-main" }, stage, review, side), progress, toast);
   el.append(root);
 
   // ---- view state -----------------------------------------------------
@@ -104,6 +142,9 @@ function render({ model, el }) {
   let hover = -1;
   let shownParent = null;
   let overlay = true;
+  let reviewing = false;
+  let reviewSel = new Set();
+  let reviewFocus = -1;
 
   const get = (name) => model.get(name);
   const cells = () => get("_cells");
@@ -436,12 +477,24 @@ function render({ model, el }) {
 
   // ---- actions --------------------------------------------------------
   function targets() {
+    if (reviewing) {
+      if (reviewSel.size) return [...reviewSel];
+      return reviewFocus >= 0 ? [reviewFocus] : [];
+    }
     if (selection.size) return [...selection];
     const focus = get("_focus");
     return focus >= 0 ? [focus] : [];
   }
 
+  // the review sheet addresses patches by row (across sheets), the map by cell
+  const addressed = (items) => (reviewing ? { rows: items } : { cells: items });
+
   function afterAction(sent) {
+    if (reviewing) {
+      // keep the selection, so a mistake can be fixed with another key
+      renderReview();
+      return;
+    }
     // labelling the patch "next" brought up moves straight on to the next one
     const query = get("_query");
     const flow = query >= 0 && sent.length === 1 && sent[0] === query;
@@ -450,31 +503,128 @@ function render({ model, el }) {
     redraw();
   }
 
-  function sendLabel(i) {
-    const cells_ = targets();
-    if (!cells_.length) return;
-    model.send({ kind: "label", cells: cells_, label: i });
-    afterAction(cells_);
+  function sendAction(kind, extra = {}, items = targets()) {
+    if (!items.length) return;
+    model.send({ kind, ...addressed(items), ...extra });
+    afterAction(items);
   }
 
-  function sendClear() {
-    const cells_ = targets();
-    if (!cells_.length) return;
-    model.send({ kind: "clear", cells: cells_ });
-    afterAction(cells_);
+  const sendLabel = (i) => sendAction("label", { label: i });
+  const sendClear = () => sendAction("clear");
+  const sendAccept = (items) => sendAction("accept", {}, items);
+  const sendFlag = () => sendAction("flag");
+
+  // ---- review sheet -----------------------------------------------------
+  function requestReview(page = 0) {
+    model.send({ kind: "review", label: Number(reviewLabel.value), show: reviewShow.value, page });
   }
 
-  function sendAccept(cells_) {
-    if (!cells_.length) return;
-    model.send({ kind: "accept", cells: cells_ });
-    afterAction(cells_);
+  function setReviewing(on) {
+    reviewing = on;
+    viewMap.classList.toggle("on", !on);
+    viewReview.classList.toggle("on", on);
+    stage.style.display = on ? "none" : "";
+    review.style.display = on ? "" : "none";
+    if (on) {
+      reviewSel.clear();
+      reviewFocus = -1;
+      requestReview(0);
+    } else {
+      model.send({ kind: "close_review" });
+      redraw();
+    }
+    root.focus({ preventScroll: true });
   }
 
-  function sendFlag() {
-    const cells_ = targets();
-    if (!cells_.length) return;
-    model.send({ kind: "flag", cells: cells_ });
-    afterAction(cells_);
+  function renderReview() {
+    const rv = get("_review");
+    const labels = get("labels");
+    const colours = get("colours");
+    if (reviewLabel.options.length !== labels.length + 1) {
+      reviewLabel.replaceChildren(
+        h("option", { value: "-1" }, "All labels"),
+        ...labels.map((l, i) => h("option", { value: String(i) }, l)),
+      );
+    }
+    if (!rv.items) {
+      reviewGrid.replaceChildren();
+      return;
+    }
+    reviewLabel.value = String(rv.label);
+    reviewShow.value = rv.show;
+    reviewPage.textContent = `${rv.total ? rv.page + 1 : 0} / ${rv.total ? rv.pages : 0} \u00b7 ${rv.total} patches`;
+    reviewPrev.disabled = rv.page <= 0;
+    reviewNext.disabled = rv.page >= rv.pages - 1;
+    if (!rv.items.length) {
+      reviewGrid.replaceChildren(h("div", { class: "groma-muted groma-empty" }, "Nothing to review here."));
+      return;
+    }
+    reviewGrid.replaceChildren(
+      ...rv.items.map((item) => {
+        const badges = [];
+        if (item.source === "accepted") {
+          badges.push(h("span", { class: "groma-badge", title: "accepted suggestion" }, `A ${Math.round((item.confidence || 0) * 100)}%`));
+        }
+        if (item.unsure) badges.push(h("span", { class: "groma-badge", title: "marked unsure" }, "?"));
+        if (item.note) badges.push(h("span", { class: "groma-badge", title: item.note }, "\u270e"));
+        const tile = h(
+          "div",
+          {
+            class: `groma-tile${reviewSel.has(item.row) ? " selected" : ""}${reviewFocus === item.row ? " focus" : ""}`,
+            title: item.id,
+            "data-row": String(item.row),
+          },
+          h("img", { src: item.thumb, alt: "" }),
+          h("div", { class: "groma-badges" }, ...badges),
+          h(
+            "div",
+            { class: "groma-tile-label", style: item.label >= 0 ? `border-color:${colours[item.label]}` : "" },
+            item.label >= 0 ? labels[item.label] : "unlabelled",
+          ),
+        );
+        tile.addEventListener("click", (e) => clickTile(item.row, e));
+        tile.addEventListener("dblclick", () => showOnMap(item.id));
+        return tile;
+      }),
+    );
+  }
+
+  function reviewRows() {
+    return (get("_review").items || []).map((it) => it.row);
+  }
+
+  function clickTile(row, e) {
+    root.focus({ preventScroll: true });
+    if (e.shiftKey && reviewFocus >= 0) {
+      const rows = reviewRows();
+      const [a, b] = [rows.indexOf(reviewFocus), rows.indexOf(row)].sort((x, y) => x - y);
+      rows.slice(a, b + 1).forEach((r) => reviewSel.add(r));
+    } else if (reviewSel.has(row)) {
+      reviewSel.delete(row);
+    } else {
+      reviewSel.add(row);
+    }
+    reviewFocus = row;
+    renderReview();
+  }
+
+  function moveReviewFocus(step) {
+    const rows = reviewRows();
+    if (!rows.length) return;
+    const i = Math.max(0, rows.indexOf(reviewFocus));
+    const tiles = reviewGrid.querySelectorAll(".groma-tile");
+    let perRow = 1;
+    while (perRow < tiles.length && tiles[perRow].offsetTop === tiles[0].offsetTop) perRow++;
+    const delta = { left: -1, right: 1, up: -perRow, down: perRow }[step];
+    reviewFocus = rows[Math.min(rows.length - 1, Math.max(0, i + delta))];
+    reviewSel.clear();
+    renderReview();
+    reviewGrid.querySelector(".groma-tile.focus")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function showOnMap(id) {
+    setReviewing(false);
+    model.send({ kind: "goto", id });
   }
 
   function saveNote() {
@@ -590,7 +740,24 @@ function render({ model, el }) {
     if (e.ctrlKey || e.metaKey) return;
     const labels = get("labels");
     let handled = true;
-    if (/^[1-9]$/.test(e.key) && Number(e.key) <= labels.length) sendLabel(Number(e.key) - 1);
+    if (reviewing) {
+      const rv = get("_review");
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= labels.length) sendLabel(Number(e.key) - 1);
+      else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") sendClear();
+      else if (e.key === "u") sendFlag();
+      else if (e.key === "z") model.send({ kind: "undo" });
+      else if (e.key === "r") setReviewing(false);
+      else if (e.key === "]" && rv.page < rv.pages - 1) { reviewSel.clear(); requestReview(rv.page + 1); }
+      else if (e.key === "[" && rv.page > 0) { reviewSel.clear(); requestReview(rv.page - 1); }
+      else if (e.key === "Enter" && reviewFocus >= 0) showOnMap((rv.items.find((it) => it.row === reviewFocus) || {}).id);
+      else if (e.key === "Escape") { reviewSel.clear(); renderReview(); }
+      else if (e.key === "ArrowLeft") moveReviewFocus("left");
+      else if (e.key === "ArrowRight") moveReviewFocus("right");
+      else if (e.key === "ArrowUp") moveReviewFocus("up");
+      else if (e.key === "ArrowDown") moveReviewFocus("down");
+      else handled = false;
+    } else if (e.key === "r") setReviewing(true);
+    else if (/^[1-9]$/.test(e.key) && Number(e.key) <= labels.length) sendLabel(Number(e.key) - 1);
     else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") sendClear();
     else if (e.key === "a") sendAccept(targets());
     else if (e.key === "A") sendAccept(cellsInView());
@@ -615,6 +782,12 @@ function render({ model, el }) {
   });
 
   parentSelect.addEventListener("change", () => model.send({ kind: "parent", id: parentSelect.value }));
+  viewMap.addEventListener("click", () => reviewing && setReviewing(false));
+  viewReview.addEventListener("click", () => !reviewing && setReviewing(true));
+  reviewLabel.addEventListener("change", () => { reviewSel.clear(); requestReview(0); });
+  reviewShow.addEventListener("change", () => { reviewSel.clear(); requestReview(0); });
+  reviewPrev.addEventListener("click", () => { reviewSel.clear(); requestReview(get("_review").page - 1); });
+  reviewNext.addEventListener("click", () => { reviewSel.clear(); requestReview(get("_review").page + 1); });
   for (const button of [modeSuggest, modeBlind]) {
     button.addEventListener("click", () => model.send({ kind: "mode", mode: button.dataset.mode }));
   }
@@ -662,6 +835,7 @@ function render({ model, el }) {
     "change:_cell_flags": redraw,
     "change:_cell_notes": redraw,
     "change:_codebook": renderSide,
+    "change:_review": renderReview,
     "change:_focus": () => { renderSide(); redraw(); },
     "change:_focus_image": renderSide,
     "change:_focus_info": renderSide,
@@ -685,9 +859,11 @@ function render({ model, el }) {
   });
   resize.observe(stage);
 
+  review.style.display = "none";
   loadOverview();
   renderBar();
   renderSide();
+  renderReview();
 
   return () => {
     resize.disconnect();

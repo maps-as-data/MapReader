@@ -138,3 +138,53 @@
   transition: opacity 0.2s;
 }
 .groma-toast.on { opacity: 0.92; }
+
+.groma-review { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #e9e3d6; }
+.groma-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--groma-line);
+  background: var(--groma-paper);
+}
+.groma-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  padding: 8px;
+  align-content: start;
+}
+.groma-tile {
+  position: relative;
+  background: #fffdf8;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  padding: 3px;
+  cursor: pointer;
+}
+.groma-tile img { width: 100%; aspect-ratio: 1; display: block; border-radius: 2px; }
+.groma-tile.selected { border-color: var(--groma-ink); background: #fff; }
+.groma-tile.focus { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--groma-ink); }
+.groma-tile-label {
+  font-size: 12px;
+  margin-top: 3px;
+  padding-left: 5px;
+  border-left: 4px solid var(--groma-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.groma-badges { position: absolute; top: 6px; right: 6px; display: flex; gap: 3px; }
+.groma-badge {
+  background: rgba(17, 17, 17, 0.8);
+  color: #fff;
+  font-size: 10px;
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 15px;
+}
+.groma-empty { padding: 20px; }

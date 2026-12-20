@@ -48,6 +48,8 @@ PROVENANCE_COLS = [
     "annotated_at",
 ]
 NOTE_COLS = ["flag", "note"]
+REVIEW_FILTERS = ["all", "human", "accepted", "unsure", "notes"]
+REVIEW_PAGE = 48
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
@@ -73,6 +75,7 @@ class _GromaView(anywidget.AnyWidget):
     _cell_flags = traitlets.List(traitlets.Int()).tag(sync=True)
     _cell_notes = traitlets.List(traitlets.Int()).tag(sync=True)
     _codebook = traitlets.List().tag(sync=True)
+    _review = traitlets.Dict().tag(sync=True)
     _focus = traitlets.Int(-1).tag(sync=True)
     _focus_image = traitlets.Unicode("").tag(sync=True)
     _focus_info = traitlets.Dict().tag(sync=True)
@@ -230,6 +233,8 @@ class Groma:
         self._overviews = {}
         self._rows = np.array([], dtype=int)
         self._thumbs = {}
+        self._review_state = None
+        self._review_rows = np.array([], dtype=int)
 
         if os.path.exists(self.annotations_file):
             print("[INFO] Loading existing patch annotations.")
@@ -593,8 +598,14 @@ class Groma:
     def _on_custom_msg(self, _, content: dict, buffers) -> None:
         """Handles messages sent from the browser."""
         kind = content.get("kind")
-        cells = [c for c in content.get("cells", []) if 0 <= c < len(self._rows)]
-        rows = self._rows[cells] if cells else np.array([], dtype=int)
+        if "rows" in content:
+            # from the review sheet, which spans all parent images
+            rows = np.array(
+                [r for r in content["rows"] if 0 <= r < len(self.patch_df)], dtype=int
+            )
+        else:
+            cells = [c for c in content.get("cells", []) if 0 <= c < len(self._rows)]
+            rows = self._rows[cells] if cells else np.array([], dtype=int)
 
         if kind == "label":
             self._set_labels(rows, int(content["label"]))
@@ -620,6 +631,15 @@ class Groma:
             self._toggle_example(int(content["cell"]))
         elif kind == "goto":
             self.goto(content["id"])
+        elif kind == "review":
+            self.review(
+                label=content.get("label"),
+                show=content.get("show", "all"),
+                page=int(content.get("page", 0)),
+            )
+        elif kind == "close_review":
+            self._review_state = None
+            self._view._review = {}
 
     def _set_labels(
         self, rows: np.ndarray, label: int | np.ndarray, accepted: bool = False
@@ -684,6 +704,7 @@ class Groma:
         if self.auto_save and self._y[row] >= 0:
             self._auto_save()
         self._push_cells()
+        self._refresh_review()
         if self._view._focus == cell:
             self._set_focus(cell)
 
@@ -718,6 +739,7 @@ class Groma:
         if self.retrain_every is not None and self._new_labels >= self.retrain_every:
             self.retrain()
         self._push_cells()
+        self._refresh_review()
 
     def _accept_rows(self, rows: np.ndarray) -> int:
         """Accepts suggestions at or above the threshold for unlabelled patches."""
@@ -878,6 +900,7 @@ class Groma:
             self._auto_save()
         self._save_notes()
         self._reveal(rows)
+        self._refresh_review()
 
     def _reveal(self, rows: np.ndarray) -> None:
         """Shows patches: focuses the first and, if there are several, selects all."""
@@ -901,6 +924,103 @@ class Groma:
         if image_id not in self.patch_df.index:
             raise ValueError(f"[ERROR] No patch with ID {image_id}.")
         self._reveal(np.array([self.patch_df.index.get_loc(image_id)]))
+
+    def _review_query(self, label: int | None, show: str) -> np.ndarray:
+        """Returns the rows shown in the review sheet, in order."""
+        df = self.patch_df
+        mask = np.ones(len(df), dtype=bool)
+        if label is not None and label >= 0:
+            mask &= self._y == label
+        if show == "unsure":
+            mask &= (df["flag"] == "unsure").to_numpy()
+        elif show == "notes":
+            mask &= df["note"].notna().to_numpy()
+        else:
+            mask &= self._y >= 0
+            if show == "human":
+                mask &= df["source"].isin(["human", "human_blind"]).to_numpy()
+            elif show == "accepted":
+                mask &= (df["source"] == "accepted").to_numpy()
+        rows = np.flatnonzero(mask)
+
+        if show == "accepted":
+            # least confident first: those are the likeliest mistakes
+            confidence = pd.to_numeric(df["confidence"].iloc[rows], errors="coerce")
+            return rows[np.argsort(confidence.fillna(0).to_numpy(), kind="stable")]
+        bounds = df["pixel_bounds"].iloc[rows]
+        order = np.lexsort(
+            (
+                [b[0] for b in bounds],
+                [b[1] for b in bounds],
+                df["parent_id"].iloc[rows].astype(str).to_numpy(),
+            )
+        )
+        return rows[order]
+
+    def review(
+        self, label: str | int | None = None, show: str = "all", page: int = 0
+    ) -> None:
+        """
+        Opens the review sheet: a grid of labelled (or flagged) patches to check
+        and correct.
+
+        Parameters
+        ----------
+        label : str, int or None, optional
+            Only show patches with this label (name or index). If None, show all
+            labels. By default None.
+        show : str, optional
+            "all" (all labelled patches), "human" (labelled by hand),
+            "accepted" (accepted suggestions, least confident first), "unsure"
+            or "notes", by default "all".
+        page : int, optional
+            Page to show (48 patches per page), by default 0.
+        """
+        if show not in REVIEW_FILTERS:
+            raise ValueError(f"[ERROR] ``show`` must be one of {REVIEW_FILTERS}.")
+        if isinstance(label, str):
+            if label not in self.labels:
+                raise ValueError(f"[ERROR] {label} is not in ``labels``.")
+            label = self.labels.index(label)
+        rows = self._review_query(label, show)
+        pages = max(1, -(-len(rows) // REVIEW_PAGE))
+        page = min(max(page, 0), pages - 1)
+        self._review_state = {
+            "label": -1 if label is None else int(label),
+            "show": show,
+            "page": page,
+            "pages": pages,
+            "total": int(len(rows)),
+        }
+        self._review_rows = rows[page * REVIEW_PAGE : (page + 1) * REVIEW_PAGE]
+        self._refresh_review()
+
+    def _refresh_review(self) -> None:
+        """Updates the patches on the review page (they stay until it is changed)."""
+        if self._review_state is None:
+            return
+        df = self.patch_df
+        items = []
+        for row in self._review_rows:
+            confidence = df["confidence"].iloc[row]
+            note = df["note"].iloc[row]
+            items.append(
+                {
+                    "row": int(row),
+                    "id": str(df.index[row]),
+                    "thumb": self._thumb(row, 96),
+                    "label": int(self._y[row]),
+                    "source": (
+                        df["source"].iloc[row]
+                        if isinstance(df["source"].iloc[row], str)
+                        else ""
+                    ),
+                    "confidence": None if pd.isna(confidence) else float(confidence),
+                    "unsure": df["flag"].iloc[row] == "unsure",
+                    "note": note if isinstance(note, str) else "",
+                }
+            )
+        self._view._review = {**self._review_state, "items": items}
 
     def get_notes(self) -> pd.DataFrame:
         """
