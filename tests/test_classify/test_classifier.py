@@ -69,13 +69,17 @@ def test_init_models_string(inputs, infer_inputs):
     ]:
         model, model_type = model2test
         classifier = ClassifierContainer(
-            model, labels_map=annots.labels_map, dataloaders=dataloaders
+            model, labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
         )
         assert isinstance(classifier.model, model_type)
         assert all(k in classifier.dataloaders.keys() for k in ["train", "test", "val"])
-        classifier = ClassifierContainer(model, labels_map=annots.labels_map)
+        del classifier
+        classifier = ClassifierContainer(
+            model, labels_map=annots.labels_map, weights=None
+        )
         assert isinstance(classifier.model, model_type)
         assert classifier.dataloaders == {}
+        del classifier
 
 
 def test_init_models_string_errors(inputs):
@@ -375,13 +379,14 @@ def test_infer_models_by_string(inputs, infer_inputs):
         "inception_v3",
     ]:
         classifier = ClassifierContainer(
-            model, labels_map=annots.labels_map, dataloaders=dataloaders
+            model, labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
         )
         classifier.add_loss_fn()
         classifier.initialize_optimizer()
         classifier.initialize_scheduler()
         classifier.load_dataset(infer_inputs, set_name="infer")
         classifier.inference("infer")
+        del classifier
 
 
 def test_infer_to_iiif_annotations(inputs, infer_inputs, tmp_path):
