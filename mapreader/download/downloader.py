@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import time
@@ -12,6 +13,8 @@ from .data_structures import Coordinate, GridBoundingBox
 from .downloader_utils import get_index_from_coordinate
 from .tile_loading import DEFAULT_TEMP_FOLDER, TileDownloader
 from .tile_merging import TileMerger
+
+logger = logging.getLogger(__name__)
 
 
 class Downloader:
@@ -84,9 +87,7 @@ class Downloader:
             map_name = self.merger._get_output_name(grid_bb)
         path_save = self.merger.output_folder
         if os.path.exists(f"{path_save}{map_name}.png"):
-            print(
-                f'[INFO] "{path_save}{map_name}.png" already exists. Skipping download.'
-            )
+            logger.info(f'"{path_save}{map_name}.png" already exists. Skipping download.')
             return True
         return False
 
@@ -127,15 +128,15 @@ class Downloader:
             total_size_mb = no_tiles * size_mb
 
             if total_size_mb > 100:
-                print(f"[WARNING] Estimated total size: {total_size_mb * 1e-3:.2f}GB.")
+                logger.warning(f"Estimated total size: {total_size_mb * 1e-3:.2f}GB.")
                 if not force:
                     raise Warning(
                         f"[WARNING] This will download approximately {total_size_mb * 1e-3:.2f}GB of data. Please confirm download by setting ``force=True``."
                     )
             else:
-                print(f"[INFO] Estimated total size: {total_size_mb:.2f}MB.")
+                logger.info(f"Estimated total size: {total_size_mb:.2f}MB.")
         except urllib.error.URLError as e:
-            print(f"[WARNING] Unable to estimate download size. {e}")
+            logger.warning(f"Unable to estimate download size. {e}")
             if not force:
                 raise Warning(
                     "[WARNING] This could download a lot of data. Please confirm download by setting ``force=True``."
@@ -147,9 +148,9 @@ class Downloader:
         img_path, success = self.merger.merge(grid_bb, map_name)
 
         if success:
-            print(f'[INFO] Downloaded "{img_path}"')
+            logger.info(f'Downloaded "{img_path}"')
         else:
-            print(f'[WARNING] Download of "{img_path}" was unsuccessful.')
+            logger.warning(f'Download of "{img_path}" was unsuccessful.')
 
         # Try to remove the temporary folder
         try:
