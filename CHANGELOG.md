@@ -11,26 +11,11 @@ The following table shows which versions of MapReader are compatible with which 
 
 ---
 
-## Pre-release
-_Add new changes here_
+## Unreleased changes
 
-### Changed
+Changes that have not been released yet are kept as separate files in the [`changes/`](changes/) folder, one per pull request, and are added to this file when a new version is released. See [`changes/README.md`](changes/README.md) for how to add one.
 
-- Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request, on Python 3.11 and 3.12 since Python 3.9 is no longer available on GitHub's runners ([#592](https://github.com/maps-as-data/MapReader/pull/592))
-- Show the 15 slowest tests in the CI test output ([#592](https://github.com/maps-as-data/MapReader/pull/592))
-
-### Fixed
-
-- Mock the ViTAE predictor in the MapTextPipeline tests, so they no longer run the real model ([#594](https://github.com/maps-as-data/MapReader/pull/594))
-- Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-
-### Added
-
-- Add eco-ci energy estimation to the unit test and text spotting CI ([#571](https://github.com/maps-as-data/MapReader/issues/571))
-- Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
-- Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
-- Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
-
+<!-- towncrier release notes start -->
 ## [v1.8.3](https://github.com/Living-with-machines/MapReader/releases/tag/v1.8.3) (2026-09-13)
 
 ### Fixed
