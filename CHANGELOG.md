@@ -28,6 +28,7 @@ _Add new changes here_
 ### Added
 
 - Add eco-ci energy estimation to the unit test and text spotting CI ([#571](https://github.com/maps-as-data/MapReader/issues/571))
+- Add `network` marker for tests that need internet access, which now run weekly in their own workflow, and cache the models used by the unit tests in CI
 - Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
 - Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
 - Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))

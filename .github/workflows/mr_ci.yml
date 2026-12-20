@@ -60,6 +60,26 @@ jobs:
         if: runner.os == 'Linux'
         continue-on-error: true
 
+      - name: Cache test models
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/torch
+            ~/.cache/huggingface
+          key: test-models-${{ runner.os }}-${{ hashFiles('.github/scripts/download_test_models.py') }}
+
+      - name: Download test models
+        run: |
+          python .github/scripts/download_test_models.py
+
+      - name: Measure energy (download models)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "download test models"
+        if: runner.os == 'Linux'
+        continue-on-error: true
+
       - name: Quality Assurance
         run: |
           python -m flake8 ./mapreader/ --count --select=E9,F63,F7,F82, --ignore=F821 --show-source --statistics
@@ -69,7 +89,10 @@ jobs:
 
       - name: Test with pytest
         run: |
-          python -m pytest ./tests --ignore=tests/test_text_spotting/ --durations=15
+          python -m pytest ./tests --ignore=tests/test_text_spotting/ -m "not network" --durations=15
+        env:
+          # models come from the cache filled above, so fail rather than download
+          HF_HUB_OFFLINE: 1
 
       - name: Measure energy (tests)
         uses: green-coding-solutions/eco-ci-energy-estimation@v7
