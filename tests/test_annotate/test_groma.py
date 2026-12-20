@@ -158,6 +158,7 @@ def test_label_and_save(groma):
         "suggested_label",
         "confidence",
         "model_version",
+        "threshold",
         "annotated_at",
         "flag",
         "note",
@@ -611,3 +612,100 @@ def test_settings(groma, map_dfs, config_dir):
     assert resumed.settings["text_size"] == "large"
     with pytest.raises(ValueError, match="theme"):
         resumed.settings = {"theme": "purple"}
+
+
+def test_agreement_and_disagreements(groma, map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    ids = list(groma.patch_df.index[:6])
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, ids[:4]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, ids[4:]), "label": 1}, []
+    )
+    # a second annotator, and a file from the old Annotator (no provenance)
+    other = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="ben",
+        features=None,
+    )
+    other._on_custom_msg(
+        None, {"kind": "label", "cells": cells(other, ids[:3]), "label": 0}, []
+    )
+    other._on_custom_msg(
+        None, {"kind": "label", "cells": cells(other, ids[3:]), "label": 1}, []
+    )
+    pd.DataFrame({"label": ["red", "red"]}, index=ids[:2]).to_csv(
+        f"{tmp_path}/annotations/task_#cleo#.csv"
+    )
+
+    table = groma.agreement()
+    assert list(table.index) == [
+        "ben & cleo",
+        "ben & test",
+        "cleo & test",
+        "all",
+    ]
+    assert table.loc["ben & test", "patches"] == 6
+    assert table.loc["ben & test", "agreement"] == pytest.approx(5 / 6)
+    assert list(groma.disagreements().index) == [ids[3]]
+
+    groma.review(show="disagree")
+    items = groma._view._review["items"]
+    assert [item["id"] for item in items] == [ids[3]]
+    assert items[0]["others"] == "ben: blue"
+
+
+def test_agreement_ignores_accepted(groma, map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma.accept(threshold=0)
+    other = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="ben",
+        features=None,
+    )
+    other._on_custom_msg(
+        None, {"kind": "label", "cells": cells(other, red), "label": 0}, []
+    )
+    assert groma.agreement().loc["ben & test", "patches"] == 2
+    assert groma.agreement(include_accepted=True).loc["ben & test", "patches"] == 12
+
+
+def test_report(groma, map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma.accept(threshold=0.6)
+    groma._on_custom_msg(None, {"kind": "flag", "cells": cells(groma, [red[-1]])}, [])
+
+    report = groma.report(path=tmp_path / "report.md")
+    assert report._repr_markdown_() == report
+    assert (tmp_path / "report.md").read_text() == report
+    assert report.startswith("# Annotation report: task")
+    assert "patches (" in report
+    assert "4 labels were made by hand" in report
+    assert "from 1 parent image were labelled" in report
+    assert "1 patch was marked unsure and 0 have notes" in report
+    assert "at a confidence of at least 0.60" in report
+    assert "logistic regression on colour features" in report
+    assert "accepted suggestions were not used for training" in report
+    assert "| red | 2 | 0 |" in report
+    # the threshold of each accepted suggestion is recorded
+    accepted = groma.get_labelled_data().query("source == 'accepted'")
+    assert (accepted["threshold"] == 0.6).all()

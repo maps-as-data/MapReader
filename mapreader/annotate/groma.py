@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import glob
 import hashlib
 import io
 import json
@@ -19,6 +20,7 @@ import traitlets
 from IPython.display import display
 from PIL import Image
 
+from .agreement import agreement_table
 from .augur import (
     Augur,
     calibration_table,
@@ -45,10 +47,11 @@ PROVENANCE_COLS = [
     "suggested_label",
     "confidence",
     "model_version",
+    "threshold",
     "annotated_at",
 ]
 NOTE_COLS = ["flag", "note"]
-REVIEW_FILTERS = ["all", "human", "accepted", "unsure", "notes"]
+REVIEW_FILTERS = ["all", "human", "accepted", "unsure", "notes", "disagree"]
 REVIEW_PAGE = 48
 SETTINGS_DEFAULTS = {
     "colours": {},
@@ -98,6 +101,13 @@ class _GromaView(anywidget.AnyWidget):
     _focus_info = traitlets.Dict().tag(sync=True)
     _query = traitlets.Int(-1).tag(sync=True)
     _stats = traitlets.Dict().tag(sync=True)
+
+
+class Report(str):
+    """Markdown text that is shown formatted in a notebook."""
+
+    def _repr_markdown_(self) -> str:
+        return str(self)
 
 
 class Groma:
@@ -267,6 +277,11 @@ class Groma:
         if os.path.exists(self.notes_file):
             self._load_notes()
 
+        self.features = (
+            features if isinstance(features, (str, type(None))) else "custom"
+        )
+        self.smoothing = smoothing
+        self._blind_sample = None
         self.augur = None
         if features is not None:
             self.augur = Augur(
@@ -749,7 +764,9 @@ class Groma:
                 ]
                 self.patch_df.loc[ids, "confidence"] = np.round(suggestions[1][rows], 3)
                 self.patch_df.loc[ids, "model_version"] = self.augur.version
-            if not accepted:
+            if accepted:
+                self.patch_df.loc[ids, "threshold"] = self.threshold
+            else:
                 self._new_labels += len(rows)
         self._y[rows] = label
         self._after_change()
@@ -914,6 +931,7 @@ class Groma:
             self.augur = Augur(np.zeros((len(probs), 1)), self.labels)
         self.augur.probs = probs
         self.augur.version += 1
+        self.features = "external"
         self.retrain_every = None
         print("[INFO] Using the given suggestions; automatic retraining is off.")
         self._push_suggestions()
@@ -1010,7 +1028,9 @@ class Groma:
         mask = np.ones(len(df), dtype=bool)
         if label is not None and label >= 0:
             mask &= self._y == label
-        if show == "unsure":
+        if show == "disagree":
+            mask &= df.index.isin(self.disagreements().index)
+        elif show == "unsure":
             mask &= (df["flag"] == "unsure").to_numpy()
         elif show == "notes":
             mask &= df["note"].notna().to_numpy()
@@ -1050,8 +1070,9 @@ class Groma:
             labels. By default None.
         show : str, optional
             "all" (all labelled patches), "human" (labelled by hand),
-            "accepted" (accepted suggestions, least confident first), "unsure"
-            or "notes", by default "all".
+            "accepted" (accepted suggestions, least confident first), "unsure",
+            "notes" or "disagree" (patches other annotators labelled
+            differently), by default "all".
         page : int, optional
             Page to show (48 patches per page), by default 0.
         """
@@ -1079,6 +1100,15 @@ class Groma:
         if self._review_state is None:
             return
         df = self.patch_df
+        others = {}
+        if self._review_state["show"] == "disagree":
+            table = self.disagreements().drop(columns=[self.username], errors="ignore")
+            others = {
+                image_id: " \u00b7 ".join(
+                    f"{name}: {label}" for name, label in row.dropna().items()
+                )
+                for image_id, row in table.iterrows()
+            }
         items = []
         for row in self._review_rows:
             confidence = df["confidence"].iloc[row]
@@ -1097,6 +1127,7 @@ class Groma:
                     "confidence": None if pd.isna(confidence) else float(confidence),
                     "unsure": df["flag"].iloc[row] == "unsure",
                     "note": note if isinstance(note, str) else "",
+                    "others": others.get(df.index[row], ""),
                 }
             )
         self._view._review = {**self._review_state, "items": items}
@@ -1166,6 +1197,250 @@ class Groma:
         if notes:
             cols += NOTE_COLS
         return labelled[cols]
+
+    def _annotators(self, include_accepted: bool = False) -> pd.DataFrame:
+        """
+        Returns everyone's labels for this task (one column per annotator), read
+        from the annotation files in ``annotations_dir``.
+        """
+        prefix = self.task_name.replace(" ", "_") + "_#"
+        columns = {}
+        for path in sorted(
+            glob.glob(os.path.join(self.annotations_dir, prefix + "*#.csv"))
+        ):
+            name = os.path.basename(path)[len(prefix) : -len("#.csv")]
+            if name == self.username:
+                continue
+            other = pd.read_csv(path, index_col=0)
+            if "source" in other.columns and not include_accepted:
+                # files from the old Annotator have no source: all by hand
+                other = other[other["source"] != "accepted"]
+            columns[name] = other[self.label_col]
+
+        mine = self.get_labelled_data()
+        if not include_accepted:
+            mine = mine[mine["source"] != "accepted"]
+        columns[self.username] = mine[self.label_col]
+        table = pd.DataFrame(columns)
+        return table[table.index.isin(self.patch_df.index)]
+
+    def agreement(self, include_accepted: bool = False) -> pd.DataFrame:
+        """
+        Reports how well annotators agree, using everyone's annotation files for
+        this task in ``annotations_dir`` (files named
+        ``<task_name>_#<username>#.csv``).
+
+        Parameters
+        ----------
+        include_accepted : bool, optional
+            Whether to count accepted suggestions. They make agreement look
+            higher than it is, so by default False.
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row per pair of annotators and one for all of them: number of
+            patches labelled by both (or at least two), share agreed on,
+            Cohen's kappa and Krippendorff's alpha.
+        """
+        table = self._annotators(include_accepted)
+        if table.shape[1] < 2:
+            print(
+                f"[INFO] No other annotators' files for this task in {self.annotations_dir}."
+            )
+        return agreement_table(table)
+
+    def disagreements(self, include_accepted: bool = False) -> pd.DataFrame:
+        """
+        Returns the patches that annotators labelled differently.
+
+        Parameters
+        ----------
+        include_accepted : bool, optional
+            Whether to count accepted suggestions, by default False.
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row per patch and one column per annotator.
+        """
+        table = self._annotators(include_accepted)
+        shared = table[table.notna().sum(axis=1) >= 2]
+        return shared[shared.apply(lambda row: row.dropna().nunique() > 1, axis=1)]
+
+    def report(self, path: str | pathlib.Path | None = None) -> Report:
+        """
+        Summarises how the annotations were made, for the methods section of a
+        paper: who labelled what and when, how many labels were made by hand,
+        blind or accepted from suggestions (and at which thresholds), how the
+        suggestions were made, how often people agreed with them, and how well
+        annotators agree with each other.
+
+        Parameters
+        ----------
+        path : str, pathlib.Path or None, optional
+            If given, the report is also saved there (as Markdown). By default
+            None.
+
+        Returns
+        -------
+        Report
+            The report as Markdown text (shown formatted in a notebook).
+        """
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            mr_version = version("mapreader")
+        except PackageNotFoundError:
+            mr_version = "unknown"
+
+        data = self.get_labelled_data()
+        src = data["source"]
+        n_human = int(src.isin(["human", "human_blind"]).sum())
+        n_blind = int((src == "human_blind").sum())
+        n_accepted = int((src == "accepted").sum())
+        dates = pd.to_datetime(data["annotated_at"], errors="coerce").dropna()
+        thresholds = sorted(
+            pd.to_numeric(data.loc[src == "accepted", "threshold"], errors="coerce")
+            .dropna()
+            .unique()
+        )
+        table = self._annotators()
+        annotators = list(table.columns)
+
+        def pct(a, b):
+            return f"{100 * a / b:.1f}%" if b else "n/a"
+
+        def count(n, word, plural=None):
+            return f"{n} {word if n == 1 else plural or word + 's'}"
+
+        lines = [
+            f"# Annotation report: {self.task_name}",
+            "",
+            f"Generated {datetime.now(timezone.utc):%Y-%m-%d} with Groma (MapReader {mr_version}).",
+            "",
+            "## Summary",
+            "",
+        ]
+        text = (
+            f"{len(data)} of {count(len(self), 'patch', 'patches')} "
+            f"({pct(len(data), len(self))}) from "
+            f"{count(self.patch_df['parent_id'].nunique(), 'parent image')} "
+            f"were labelled by {self.username}"
+        )
+        if not dates.empty:
+            first, last = f"{dates.min():%Y-%m-%d}", f"{dates.max():%Y-%m-%d}"
+            text += f" on {first}" if first == last else f" between {first} and {last}"
+        text += (
+            f", using the labels {', '.join(self.labels)}. "
+            f"{count(n_human, 'label was', 'labels were')} made by hand"
+        )
+        if n_blind:
+            text += f" ({n_blind} of them blind, with suggestions hidden)"
+        if n_accepted:
+            text += (
+                f" and {count(n_accepted, 'was a suggestion', 'were suggestions')} accepted in bulk at a confidence of "
+                f"at least {', '.join(f'{t:.2f}' for t in thresholds)}"
+            )
+        text += "."
+        if self.augur is not None and self.features == "external":
+            text += " Suggestions came from predictions of another model."
+        elif self.augur is not None:
+            text += (
+                f" Suggestions came from a logistic regression on {self.features} "
+                f"features of each patch, blended with its neighbours "
+                f"(weight {self.smoothing}), retrained "
+                + (
+                    f"after every {self.retrain_every} new labels"
+                    if self.retrain_every
+                    else "on request"
+                )
+                + "; accepted suggestions were "
+                + ("" if self.train_on_accepted else "not ")
+                + "used for training."
+            )
+        n_unsure = int((self.patch_df["flag"] == "unsure").sum())
+        n_notes = int(self.patch_df["note"].notna().sum())
+        if n_unsure or n_notes:
+            text += (
+                f" {count(n_unsure, 'patch was', 'patches were')} marked unsure and "
+                f"{count(n_notes, 'has a note', 'have notes')}."
+            )
+        if self._blind_sample is not None:
+            done = int((self._y[self._blind_sample] >= 0).sum())
+            text += (
+                f" A random sample of {len(self._blind_sample)} patches, stratified by "
+                f"parent image, was set aside for blind labelling ({done} done)."
+            )
+        lines += [text, ""]
+
+        lines += [
+            "## Labels",
+            "",
+            "| label | by hand | of which blind | accepted | total | definition |",
+            "|---|---|---|---|---|---|",
+        ]
+        for label in self.labels:
+            rows = data[data[self.label_col] == label]
+            lines.append(
+                f"| {label} | {int(rows['source'].isin(['human', 'human_blind']).sum())} "
+                f"| {int((rows['source'] == 'human_blind').sum())} "
+                f"| {int((rows['source'] == 'accepted').sum())} | {len(rows)} "
+                f"| {self.codebook[label]['description']} |"
+            )
+        lines.append("")
+
+        calibration = self.calibration()
+        if calibration["n"].sum():
+            lines += [
+                "## Agreement with suggestions",
+                "",
+                "How often hand labels agreed with the suggestion recorded when they "
+                "were made (for blind labels the suggestion was hidden).",
+                "",
+                "| suggestion confidence | labels | agreed |",
+                "|---|---|---|",
+            ]
+            for interval, row in calibration.iterrows():
+                if row["n"]:
+                    lines.append(
+                        f"| {interval} | {int(row['n'])} | {100 * row['agreement']:.0f}% |"
+                    )
+            lines.append("")
+
+        if len(annotators) > 1:
+            agreement = agreement_table(table)
+            lines += [
+                "## Agreement between annotators",
+                "",
+                f"Annotators: {', '.join(annotators)}. Hand labels only.",
+                "",
+                "| annotators | patches | agreed | Cohen's kappa | Krippendorff's alpha |",
+                "|---|---|---|---|---|",
+            ]
+            for name, row in agreement.iterrows():
+                kappa = (
+                    "" if pd.isna(row["cohen_kappa"]) else f"{row['cohen_kappa']:.2f}"
+                )
+                alpha = (
+                    ""
+                    if pd.isna(row["krippendorff_alpha"])
+                    else f"{row['krippendorff_alpha']:.2f}"
+                )
+                agreed = (
+                    ""
+                    if pd.isna(row["agreement"])
+                    else f"{100 * row['agreement']:.0f}%"
+                )
+                lines.append(
+                    f"| {name} | {int(row['patches'])} | {agreed} | {kappa} | {alpha} |"
+                )
+            lines.append("")
+
+        report = Report("\n".join(lines))
+        if path is not None:
+            pathlib.Path(path).write_text(report)
+        return report
 
     def calibration(self, bins: list[float] | None = None) -> pd.DataFrame:
         """

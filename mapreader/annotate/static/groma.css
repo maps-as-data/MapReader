@@ -220,3 +220,4 @@
 .groma[data-theme="dark"] .groma-segs .groma-seg.on { background: var(--groma-ink); color: #1e1c19; }
 .groma[data-theme="dark"] .groma-review { background: #161514; }
 .groma[data-theme="dark"] .groma-toast { background: #ece6da; color: #1e1c19; }
+.groma-tile-others { font-size: 11px; color: var(--groma-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

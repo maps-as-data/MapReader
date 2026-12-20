@@ -87,6 +87,7 @@ function render({ model, el }) {
       ["accepted", "Accepted suggestions (least sure first)"],
       ["unsure", "Marked unsure"],
       ["notes", "With notes"],
+      ["disagree", "Disagreements with other annotators"],
     ].map(([v, t]) => h("option", { value: v }, t)),
   );
   const reviewPrev = h("button", { class: "groma-btn", title: "Previous page ([)" }, "\u2039");
@@ -676,6 +677,7 @@ function render({ model, el }) {
             { class: "groma-tile-label", style: item.label >= 0 ? `border-color:${colours[item.label]}` : "" },
             item.label >= 0 ? labels[item.label] : "unlabelled",
           ),
+          item.others ? h("div", { class: "groma-tile-others", title: item.others }, item.others) : "",
         );
         tile.addEventListener("click", (e) => clickTile(item.row, e));
         tile.addEventListener("dblclick", () => showOnMap(item.id));
