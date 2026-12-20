@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import os
 import pathlib
+import re
 
 import geopandas as gpd
 import numpy as np
@@ -168,9 +169,8 @@ class IIIFDownloader:
             iiif_image_id = annot.target["source"]["id"]
 
             # Get filename
-            # host, prefix, identifier
             id = iiif_image_id if annot.id is None else annot.id
-            fname = ".".join(id.removeprefix("https://").split("/")[2:])
+            fname = self._get_filename(id)
 
             if not os.path.exists(path_save):
                 os.makedirs(path_save, exist_ok=True)
@@ -348,9 +348,8 @@ class IIIFDownloader:
                 iiif_image_id = annot.resource["service"]["id"]
 
             # Get filename
-            # host, prefix, identifier
             id = iiif_image_id if annot.id is None else annot.id
-            fname = ".".join(id.removeprefix("https://").split("/")[2:])
+            fname = self._get_filename(id)
 
             if not os.path.exists(path_save):
                 os.makedirs(path_save, exist_ok=True)
@@ -417,6 +416,29 @@ class IIIFDownloader:
                 metadata_df = new_metadata_df
 
             metadata_df.to_csv(metadata_path)
+
+    @staticmethod
+    def _get_filename(iiif_id: str) -> str:
+        """
+        Get the filename to save an image as from its IIIF id.
+
+        The id has the form ``<scheme>://<host>/<prefix>/<identifier>``. The
+        scheme, host and prefix are dropped and the remaining path segments
+        are joined with ``"."``, so ``http://`` and ``https://`` ids give the
+        same filename.
+
+        Parameters
+        ----------
+        iiif_id : str
+            The IIIF id (URL) of the map or image.
+
+        Returns
+        -------
+        str
+            The filename, without extension.
+        """
+        path = re.sub(r"^https?://", "", iiif_id)
+        return ".".join(path.split("/")[2:])
 
     def download_image(iiif, iiif_version, annot):
         image_url = annot.get_image_url()

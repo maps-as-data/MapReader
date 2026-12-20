@@ -277,3 +277,23 @@ def test_save_map_unknown_class_error(tmp_path, mock_download_image, mock_get_ma
             iiif_version=2,
             path_save=tmp_path,
         )
+
+
+@pytest.mark.parametrize(
+    "iiif_id, expected",
+    [
+        ("https://annotations.allmaps.org/maps/5cf13f6681d355e3", "5cf13f6681d355e3"),
+        ("http://annotations.allmaps.org/maps/5cf13f6681d355e3", "5cf13f6681d355e3"),
+        (
+            "https://dlc.services/iiif-img/7/4/26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+            "7.4.26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+        ),
+        (
+            "http://dlc.services/iiif-img/7/4/26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+            "7.4.26174d19-1d4f-4dcb-9920-4c1692c18fe0",
+        ),
+    ],
+)
+def test_get_filename(iiif_id, expected):
+    # http:// and https:// ids give the same filename
+    assert IIIFDownloader._get_filename(iiif_id) == expected
