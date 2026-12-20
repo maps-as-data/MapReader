@@ -83,7 +83,8 @@ jobs:
 
       - name: Hugging Face CLI
         run: |
-          pip install -U "huggingface-hub[cli]>=0.34.0,<1.0.0"
+          # Keep the huggingface-hub that ".[dev]" resolved: transformers 5 needs >=2.4, so don't upgrade or downgrade it here
+          python -m pip install "huggingface-hub>=0.34.0"
           hf download rwood-97/DPText_DETR_ArT_R_50_poly art_final.pth --local-dir .
           hf download rwood-97/DeepSolo_ic15_res50 ic15_res50_finetune_synth-tt-mlt-13-15-textocr.pth --local-dir .
           hf download rwood-97/MapTextPipeline_rumsey rumsey-finetune.pth --local-dir .
