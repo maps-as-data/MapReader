@@ -25,6 +25,28 @@ The ``context_classification_one_inch_maps`` example demonstrates how to use Map
 It can be found `here <https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/context_classification_one_inch_maps>`__.
 
 
+Text spotting on one-inch OS maps
+---------------------------------
+
+We have provided examples of how to use MapReader to detect and recognize text on one-inch OS maps.
+Like the classification examples, these use maps hosted on a tileserver.
+
+Each example downloads, loads and patchifies map images, runs a pre-trained text spotting model on the patches, scales the predictions up to the whole map, converts them to geospatial coordinates and saves them as GeoJSON.
+See the :doc:`Spot text </using-mapreader/step-by-step-guide/6-spot-text>` user guide for more information on each step.
+
+There is one example for each text spotting framework:
+
+- The ``dptext-detr`` example uses the ``DPTextDETRRunner``, which detects text but does not recognize it (i.e. it outputs bounding boxes and scores only).
+  It can be found `here <https://github.com/maps-as-data/mapreader-examples/blob/main/notebooks/geospatial/text_spotting_one_inch_maps/dptext-detr/Pipeline.ipynb>`__.
+- The ``deepsolo`` example uses the ``DeepSoloRunner``, which detects and recognizes text.
+  It can be found `here <https://github.com/maps-as-data/mapreader-examples/blob/main/notebooks/geospatial/text_spotting_one_inch_maps/deepsolo/Pipeline.ipynb>`__.
+- The ``wordspotter`` example uses the ``WordSpotterRunner``, which detects and recognizes text using `WordSpotter <https://github.com/maps-as-data/Self-Sequencer>`__ (part of the Self-Sequencer pipeline).
+  It also shows how to search the recognized text.
+  It can be found `here <https://github.com/maps-as-data/mapreader-examples/blob/main/notebooks/geospatial/text_spotting_one_inch_maps/wordspotter/Pipeline.ipynb>`__.
+
+.. note:: The text spotting examples need the text spotting dependencies and model weights. See the `mapreader-examples README <https://github.com/maps-as-data/mapreader-examples#readme>`__ for how to install these.
+
+
 Workshop notebooks
 ------------------
 
