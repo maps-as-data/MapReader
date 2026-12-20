@@ -8,6 +8,9 @@ on:
     tags:
       - v*
 
+permissions:
+  contents: read
+
 jobs:
 
   run-tests:
@@ -35,7 +38,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install mapreader[dev]
+          # Install the checkout, so the tests run against this commit rather than the release on PyPI
+          python -m pip install ".[dev]"
 
       - name: Quality Assurance
         run: |

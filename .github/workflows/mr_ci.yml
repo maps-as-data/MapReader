@@ -12,6 +12,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
+permissions:
+  contents: read
+
 jobs:
 
   unit-tests:
@@ -89,10 +92,25 @@ jobs:
 
       - name: Test with pytest
         run: |
-          python -m pytest ./tests --ignore=tests/test_text_spotting/ -m "not network" --durations=15
+          python -m pytest ./tests --ignore=tests/test_text_spotting/ -m "not network" --durations=15 --cov=mapreader --cov-report=xml --cov-report=term-missing:skip-covered --cov-fail-under=60
         env:
           # models come from the cache filled above, so fail rather than download
           HF_HUB_OFFLINE: 1
+
+      # Show the coverage table on the run's summary page, without a third-party service
+      - name: Coverage summary
+        run: |
+          echo "## Coverage (${{ matrix.os }}, Python ${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=markdown --skip-covered >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        if: always() && hashFiles('.coverage') != ''
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.os }}-${{ matrix.python-version }}
+          path: coverage.xml
+        if: always() && hashFiles('coverage.xml') != ''
 
       - name: Measure energy (tests)
         uses: green-coding-solutions/eco-ci-energy-estimation@v7
