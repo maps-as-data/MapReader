@@ -5,6 +5,7 @@ try:
 except ImportError:
     pass
 
+import logging
 import os
 import pathlib
 import random
@@ -39,6 +40,8 @@ os.environ[
     "USE_PYGEOS"
 ] = "0"  # see here https://github.com/geopandas/geopandas/issues/2691
 import geopandas as gpd  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 # Ignore warnings
 warnings.filterwarnings("ignore")
@@ -258,9 +261,7 @@ class MapImages:
 
         if tree_level == "parent":
             if parent_path:
-                print(
-                    "[WARNING] Ignoring `parent_path` as `tree_level`  is set to 'parent'."
-                )
+                logger.warning("Ignoring `parent_path` as `tree_level`  is set to 'parent'.")
                 parent_path = None
             parent_id = None
 
@@ -417,7 +418,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                     )
 
             elif re.search(r"\..?sv$", str(metadata)):  # csv, tsv, etc
-                print("[INFO] Loading metadata from CSV/TSV/etc file.")
+                logger.info("Loading metadata from CSV/TSV/etc file.")
                 if usecols:
                     metadata_df = load_from_csv(
                         metadata, usecols=usecols, delimiter=delimiter
@@ -428,7 +429,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                     )
 
             elif re.search(r"\..*?json$", str(metadata)):  # json or geojson
-                print("[INFO] Loading metadata from JSON/GeoJSON file.")
+                logger.info("Loading metadata from JSON/GeoJSON file.")
                 metadata_df = load_from_geojson(metadata)
 
             else:
@@ -449,9 +450,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         if "name" in columns:
             image_id_col = "name"
             if "image_id" in columns:
-                print(
-                    "[WARNING] Both 'name' and 'image_id' columns exist! Using 'name' as index"  # noqa
-                )
+                logger.warning("Both 'name' and 'image_id' columns exist! Using 'name' as index")
         elif "image_id" in columns:
             image_id_col = "image_id"
         else:
@@ -460,13 +459,11 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             )
 
         if "polygon" in metadata_df.columns:
-            print("[INFO] Renaming 'polygon' column to 'geometry'")
+            logger.info("Renaming 'polygon' column to 'geometry'")
             metadata_df = metadata_df.rename(columns={"polygon": "geometry"})
 
         if any(metadata_df.duplicated(subset=image_id_col)):
-            print(
-                "[WARNING] Duplicates found in metadata. Keeping only first instance of each duplicated value"
-            )
+            logger.warning("Duplicates found in metadata. Keeping only first instance of each duplicated value")
             metadata_df.drop_duplicates(subset=image_id_col, inplace=True, keep="first")
 
         # look for non-intersecting values
@@ -594,7 +591,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         The method runs :meth:`~.load.images.MapImages._add_shape_id`
         for each image present at the ``tree_level`` provided.
         """
-        print(f"[INFO] Add shape, tree level: {tree_level}")
+        logger.info(f"Add shape, tree level: {tree_level}")
 
         if tqdm_kwargs is None:
             tqdm_kwargs = {}
@@ -681,7 +678,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         pixel-wise delta longitude (``dlon``) and delta latitude (``dlat``)
         for the image and adds the data to it.
         """
-        print("[INFO] Add coord-increments, tree level: parent")
+        logger.info("Add coord-increments, tree level: parent")
 
         parent_list = self.list_parents()
 
@@ -769,7 +766,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         central longitude and latitude (``center_lon`` and ``center_lat``) for
         the image and adds the data to it.
         """
-        print(f"[INFO] Add center coordinates, tree level: {tree_level}")
+        logger.info(f"Add center coordinates, tree level: {tree_level}")
 
         image_ids = list(self.images[tree_level].keys())
 
@@ -956,10 +953,8 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         """
 
         if "coordinates" not in self.parents[image_id].keys():
-            self._print_if_verbose(
-                f"[WARNING] 'coordinates' could not be found in {image_id}. Suggestion: run `add_metadata` or `add_geo_info`.",
-                verbose,
-            )
+            if verbose:
+                logger.warning(f"'coordinates' could not be found in {image_id}. Suggestion: run `add_metadata` or `add_geo_info`.")
             return
 
         if "shape" not in self.parents[image_id].keys():
@@ -996,10 +991,8 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if parent_id in self.parents.keys():
             if "coordinates" not in self.parents[parent_id].keys():
-                self._print_if_verbose(
-                    f"[WARNING] No coordinates found in  {parent_id} (parent of {image_id}). Suggestion: run `add_metadata` or `add_geo_info`.",
-                    verbose,
-                )
+                if verbose:
+                    logger.warning(f"No coordinates found in  {parent_id} (parent of {image_id}). Suggestion: run `add_metadata` or `add_geo_info`.")
                 return
 
             else:
@@ -1074,19 +1067,16 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if "coordinates" not in self.images[tree_level][image_id].keys():
             if tree_level == "parent":
-                self._print_if_verbose(
-                    f"[WARNING] No coordinates found for {image_id}. Suggestion: run `add_metadata` or `add_geo_info`.",
-                    verbose,
-                )
+                if verbose:
+                    logger.warning(f"No coordinates found for {image_id}. Suggestion: run `add_metadata` or `add_geo_info`.")
                 return
 
             if tree_level == "patch":
                 self._add_patch_coords_id(image_id, verbose)
 
         if "coordinates" in self.images[tree_level][image_id].keys():
-            self._print_if_verbose(
-                f"[INFO] Reading 'coordinates' from {image_id}.", verbose
-            )
+            if verbose:
+                logger.info(f"Reading 'coordinates' from {image_id}.")
 
             min_x, min_y, max_x, max_y = self.images[tree_level][image_id][
                 "coordinates"
@@ -1157,9 +1147,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         """
 
         if "coordinates" not in self.parents[parent_id].keys():
-            print(
-                f"[WARNING] 'coordinates' could not be found in {parent_id}. Suggestion: run `add_metadata` or `add_geo_info`."  # noqa
-            )
+            logger.warning(f"'coordinates' could not be found in {parent_id}. Suggestion: run `add_metadata` or `add_geo_info`.")
             return
 
         if "shape" not in self.parents[parent_id].keys():
@@ -1191,14 +1179,12 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         mean_pixel_height = np.mean([right / height, left / height])
         mean_pixel_width = np.mean([bottom / width, top / width])
 
-        self._print_if_verbose(
-            f"[INFO] Size in meters of left/bottom/right/top: {left:.2f}/{bottom:.2f}/{right:.2f}/{top:.2f}",
-            verbose,
-        )
-        self._print_if_verbose(
-            f"Each pixel is ~{mean_pixel_height:.3f} X {mean_pixel_width:.3f} meters (height x width).",
-            verbose,
-        )  # noqa
+        if verbose:
+            logger.info(f"Size in meters of left/bottom/right/top: {left:.2f}/{bottom:.2f}/{right:.2f}/{top:.2f}")
+        if verbose:
+            logger.info(
+                f"Each pixel is ~{mean_pixel_height:.3f} X {mean_pixel_width:.3f} meters (height x width)."
+            )
 
         return size_in_m, mean_pixel_height, mean_pixel_width
 
@@ -1266,7 +1252,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         if path_save is None:
             path_save = f"patches_{patch_size}_{method}"
 
-        print(f'[INFO] Saving patches in directory named "{path_save}".')
+        logger.info(f'Saving patches in directory named "{path_save}".')
 
         for image_id in tqdm(image_ids):
             image_path = self.images[tree_level][image_id]["image_path"]
@@ -1276,7 +1262,8 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             except ValueError:  # if no rel path (e.g. mounted on different drives)
                 full_path = print(os.path.abspath(image_path))
 
-            self._print_if_verbose(f"[INFO] Patchifying {full_path}", verbose)
+            if verbose:
+                logger.info(f"Patchifying {full_path}")
 
             # make sure the dir exists
             self._make_dir(path_save)
@@ -1293,9 +1280,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                 )  ## check this is correct - should patch be different size in x and y?
 
             if square_cuts:
-                print(
-                    "[WARNING] Square cuts is deprecated as of version 1.1.3 and will soon be removed."
-                )
+                logger.warning("Square cuts is deprecated as of version 1.1.3 and will soon be removed.")
 
                 self._patchify_by_pixel_square(
                     image_id=image_id,
@@ -1391,18 +1376,16 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                 patch_path = os.path.abspath(patch_path)
 
                 if os.path.isfile(patch_path) and not rewrite:
-                    self._print_if_verbose(
-                        f"[INFO] File already exists: {patch_path}.", verbose
-                    )
+                    if verbose:
+                        logger.info(f"File already exists: {patch_path}.")
 
                 else:
                     patch = img.crop((x, y, max_x, max_y))
 
                     # skip if blank and don't add to parents
                     if skip_blank_patches and patch.getbbox() is None:
-                        self._print_if_verbose(
-                            f"[INFO] Skipping empty patch: {patch_id}.", verbose
-                        )
+                        if verbose:
+                            logger.info(f"Skipping empty patch: {patch_id}.")
                         y = y + patch_size - overlap_pixels
                         continue
 
@@ -1501,15 +1484,12 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                 patch_path = os.path.abspath(patch_path)
 
                 if os.path.isfile(patch_path) and not rewrite:
-                    self._print_if_verbose(
-                        f"[INFO] File already exists: {patch_path}.", verbose
-                    )
+                    if verbose:
+                        logger.info(f"File already exists: {patch_path}.")
 
                 else:
-                    self._print_if_verbose(
-                        f'[INFO] Creating "{patch_id}". Number of pixels in x,y: {max_x - min_x},{max_y - min_y}.',
-                        verbose,
-                    )
+                    if verbose:
+                        logger.info(f'Creating "{patch_id}". Number of pixels in x,y: {max_x - min_x},{max_y - min_y}.')
 
                     patch = img.crop((min_x, min_y, max_x, max_y))
                     patch.save(patch_path, output_format)
@@ -1620,13 +1600,11 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             parent_ids = [parent_id]
 
         for parent_id in tqdm(parent_ids):
-            self._print_if_verbose(
-                f"\n[INFO] Calculating pixel stats for patches of image: {parent_id}",
-                verbose,
-            )
+            if verbose:
+                logger.info(f"Calculating pixel stats for patches of image: {parent_id}")
 
             if "patches" not in self.parents[parent_id]:
-                print(f"[WARNING] No patches found for: {parent_id}")
+                logger.warning(f"No patches found for: {parent_id}")
                 continue
 
             list_patches = self.parents[parent_id]["patches"]
@@ -1716,17 +1694,17 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             if save_format == "csv":
                 if len(parent_df):
                     parent_df.to_csv("parent_df.csv", sep=delimiter)
-                    print('[INFO] Saved parent dataframe as "parent_df.csv"')
+                    logger.info('Saved parent dataframe as "parent_df.csv"')
                 if len(patch_df):
                     patch_df.to_csv("patch_df.csv", sep=delimiter)
-                    print('[INFO] Saved patch dataframe as "patch_df.csv"')
+                    logger.info('Saved patch dataframe as "patch_df.csv"')
             elif save_format in ["excel", "xlsx"]:
                 if len(parent_df):
                     parent_df.to_excel("parent_df.xlsx")
-                    print('[INFO] Saved parent dataframe as "parent_df.xlsx"')
+                    logger.info('Saved parent dataframe as "parent_df.xlsx"')
                 if len(patch_df):
                     patch_df.to_excel("patch_df.xlsx")
-                    print('[INFO] Saved patch dataframe as "patch_df.xslx"')
+                    logger.info('Saved patch dataframe as "patch_df.xslx"')
 
             # save as geojson (only if georeferenced)
             elif save_format == "geojson":
@@ -1739,13 +1717,13 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
                     parent_df.to_file(
                         "parent_df.geojson", driver="GeoJSON", engine="pyogrio"
                     )
-                    print('[INFO] Saved parent dataframe as "parent_df.geojson"')
+                    logger.info('Saved parent dataframe as "parent_df.geojson"')
 
                 if isinstance(patch_df, gpd.GeoDataFrame):
                     patch_df.to_file(
                         "patch_df.geojson", driver="GeoJSON", engine="pyogrio"
                     )
-                    print('[INFO] Saved patch dataframe as "patch_df.geojson"')
+                    logger.info('Saved patch dataframe as "patch_df.geojson"')
 
             else:
                 raise ValueError(
@@ -1979,7 +1957,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         for patch_file in tqdm(patch_files):
             if not os.path.isfile(patch_file):
-                print(f"[WARNING] File does not exist: {patch_file}")
+                logger.warning(f"File does not exist: {patch_file}")
                 continue
 
             self._check_image_mode(patch_file)
@@ -2106,7 +2084,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
             for file in tqdm(files):
                 if not os.path.isfile(file):
-                    print(f"[WARNING] File does not exist: {file}")
+                    logger.warning(f"File does not exist: {file}")
                     continue
 
                 self._check_image_mode(file)
@@ -2173,13 +2151,13 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if isinstance(parent_df, pd.DataFrame):
             if "polygon" in parent_df.columns:
-                print("[INFO] Renaming 'polygon' to 'geometry' for parent_df.")
+                logger.info("Renaming 'polygon' to 'geometry' for parent_df.")
                 parent_df = parent_df.rename(columns={"polygon": "geometry"})
             self.parents.update(parent_df.to_dict(orient="index"))
 
         if isinstance(patch_df, pd.DataFrame):
             if "polygon" in patch_df.columns:
-                print("[INFO] Renaming 'polygon' to 'geometry' for patch_df.")
+                logger.info("Renaming 'polygon' to 'geometry' for patch_df.")
                 patch_df = patch_df.rename(columns={"polygon": "geometry"})
             self.patches.update(patch_df.to_dict(orient="index"))
 
@@ -2314,10 +2292,10 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         # Check whether coordinates are present
         if isinstance(tiff_src.crs, type(None)):
-            self._print_if_verbose(
-                f"No coordinates found in {image_id}. Try `add_metadata` instead.",
-                verbose,
-            )  # noqa
+            if verbose:
+                logger.warning(
+                    f"No coordinates found in {image_id}. Try `add_metadata` instead."
+                )
             return
 
         else:
@@ -2329,14 +2307,6 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             coords = transformer.transform_bounds(*tiff_src.bounds)
             self.parents[image_id]["coordinates"] = coords
             self.parents[image_id]["crs"] = target_crs
-
-    @staticmethod
-    def _print_if_verbose(msg: str, verbose: bool) -> None:
-        """
-        Print message if verbose is True.
-        """
-        if verbose:
-            print(msg)
 
     def _get_tree_level(self, image_id: str) -> str:
         """Identify tree level of an image from image_id.
@@ -2422,15 +2392,12 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if os.path.isfile(f"{geotiff_path}"):
             if not rewrite:
-                self._print_if_verbose(
-                    f"[INFO] File already exists: {geotiff_path}.", verbose
-                )
+                if verbose:
+                    logger.info(f"File already exists: {geotiff_path}.")
                 return
 
-        self._print_if_verbose(
-            f"[INFO] Creating: {geotiff_path}.",
-            verbose,
-        )
+        if verbose:
+            logger.info(f"Creating: {geotiff_path}.")
 
         if "shape" not in self.parents[parent_id].keys():
             self._add_shape_id(parent_id)
@@ -2535,15 +2502,12 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if os.path.isfile(f"{geotiff_path}"):
             if not rewrite:
-                self._print_if_verbose(
-                    f"[INFO] File already exists: {geotiff_path}.", verbose
-                )
+                if verbose:
+                    logger.info(f"File already exists: {geotiff_path}.")
                 return
 
-        self._print_if_verbose(
-            f"[INFO] Creating: {geotiff_path}.",
-            verbose,
-        )
+        if verbose:
+            logger.info(f"Creating: {geotiff_path}.")
 
         # get shape
         if "shape" not in self.patches[patch_id].keys():
@@ -2614,9 +2578,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         if os.path.isfile(geojson_fname):
             if not rewrite:
-                print(
-                    f"[WARNING] File already exists: {geojson_fname}. Use ``rewrite=True`` to overwrite."
-                )
+                logger.warning(f"File already exists: {geojson_fname}. Use ``rewrite=True`` to overwrite.")
                 return
 
         self.check_georeferencing()
@@ -2628,9 +2590,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         _, patch_df = self.convert_images()
 
         if crs and crs != patch_df.crs:
-            print(
-                f"[INFO] Reprojecting patches to {crs}. Note: This will not update coordinates column."
-            )
+            logger.info(f"Reprojecting patches to {crs}. Note: This will not update coordinates column.")
             patch_df = patch_df.to_crs(crs)
 
         if not crs:
