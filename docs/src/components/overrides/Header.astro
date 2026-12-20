@@ -1,0 +1,243 @@
+---
+/**
+ * Header for the proposed structure:
+ *   [MapReader]  [Get started  Guides  Examples  API reference  Community]  ……  [Search] [GitHub] [☾]
+ * The version picker lives in the bottom-left corner of the sidebar (Sidebar.astro); pages
+ * without a sidebar (home, examples, notebooks) get a floating one in the same corner.
+ * Those pages also have no Starlight menu button, so on narrow screens they get a small
+ * topic menu of their own here.
+ * The five topics live here instead of at the top of the sidebar (see Sidebar.astro, which
+ * still shows them on narrow screens where these tabs are hidden).
+ */
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import TopicIcon from '../TopicIcon.astro';
+
+const rawTopics = Astro.locals.starlightSidebarTopics?.topics ?? [];
+// The plugin only marks a topic current on pages that show its sidebar. Pages without one
+// (the splash Examples page, tutorials/* reached from it) fall back to matching the URL.
+const path = Astro.url.pathname;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const fallback = rawTopics.some((t) => t.isCurrent)
+	? null
+	: path.includes('/tutorials/')
+		? `${base}/examples/`
+		: rawTopics.map((t) => t.link).find((l) => path.startsWith(l));
+const topics = rawTopics.map((t) => ({ ...t, isCurrent: t.isCurrent || t.link === fallback }));
+const { hasSidebar } = Astro.locals.starlightRoute;
+---
+
+<div class="header">
+	<div class="title-wrapper sl-flex"><SiteTitle /></div>
+
+	<nav class="topic-tabs print:hidden" aria-label="Documentation sections">
+		{
+			topics.map((t) => (
+				<a href={t.link} aria-current={t.isCurrent ? 'page' : undefined}>
+					{t.icon && <TopicIcon name={t.icon} size="1rem" class="tab-icon" />}
+					{t.label}
+				</a>
+			))
+		}
+	</nav>
+
+	<div class="right-group sl-flex print:hidden">
+		<div class="search"><Search /></div>
+		{
+			!hasSidebar && (
+				<details class="topic-menu">
+					<summary aria-label="Menu">
+						<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+					</summary>
+					<nav aria-label="Documentation sections">
+						{topics.map((t) => (
+							<a href={t.link} aria-current={t.isCurrent ? 'page' : undefined}>
+								{t.icon && <TopicIcon name={t.icon} size="1rem" class="tab-icon" />}
+								{t.label}
+							</a>
+						))}
+						<a href="https://github.com/maps-as-data/MapReader" class="gh">GitHub</a>
+					</nav>
+				</details>
+			)
+		}
+		<div class="sl-hidden md:sl-flex social-icons"><SocialIcons /></div>
+		<div class="sl-hidden md:sl-flex"><ThemeSelect /></div>
+	</div>
+</div>
+
+{/* Version picker for pages without a sidebar (home, examples, notebooks): floats in the
+    lower-left corner, where the sidebar pages dock it. Filled from Read the Docs by
+    src/scripts/versions.ts. */}
+{!hasSidebar && <div class="version-float print:hidden" data-docs-version-slot />}
+
+<script>
+	import '../../scripts/versions';
+
+	// close the narrow-screen menu when tapping outside it or pressing Escape
+	const menu = document.querySelector<HTMLDetailsElement>('.topic-menu');
+	if (menu) {
+		document.addEventListener('click', (e) => {
+			if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+		});
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && menu.open) {
+				menu.open = false;
+				menu.querySelector('summary')?.focus();
+			}
+		});
+	}
+</script>
+
+<style>
+	.version-float {
+		position: fixed;
+		left: 1rem;
+		bottom: 1rem;
+		z-index: 20;
+		padding: 0.35rem 0.5rem 0.35rem 0.8rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 999px;
+		background-color: var(--sl-color-bg-nav);
+		box-shadow: var(--sl-shadow-md);
+	}
+	.version-float:empty {
+		display: none;
+	}
+
+	.header {
+		display: flex;
+		align-items: center;
+		gap: 1.5rem;
+		height: 100%;
+	}
+	.title-wrapper {
+		overflow: clip;
+		padding: 0.25rem;
+		margin: -0.25rem;
+		min-width: 0;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	/* topic tabs: an underline marks the current section */
+	.topic-tabs {
+		display: none;
+		height: 100%;
+		gap: 0.25rem;
+	}
+	.topic-tabs a {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0 0.7rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 500;
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+		white-space: nowrap;
+		border-bottom: 2px solid transparent;
+		margin-bottom: -1px; /* sit on the header's bottom border */
+	}
+	.topic-tabs a:hover {
+		color: var(--sl-color-white);
+	}
+	.topic-tabs a :global(.tab-icon) {
+		color: var(--sl-color-gray-3);
+		flex-shrink: 0;
+	}
+	.topic-tabs a:hover :global(.tab-icon),
+	.topic-tabs a[aria-current='page'] :global(.tab-icon) {
+		color: var(--sl-color-accent);
+	}
+	.topic-tabs a[aria-current='page'] {
+		color: var(--sl-color-white);
+		border-bottom-color: var(--sl-color-accent);
+	}
+
+	.right-group {
+		margin-inline-start: auto;
+		align-items: center;
+		gap: 1rem;
+	}
+	.social-icons {
+		align-items: center;
+	}
+
+	/* compact search box on the right instead of the wide centred one */
+	.search :global(button[data-open-modal]) {
+		max-width: 13rem;
+	}
+
+	/* narrow-screen menu for pages without a sidebar */
+	.topic-menu {
+		position: relative;
+	}
+	.topic-menu summary {
+		list-style: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 50%;
+		color: var(--sl-color-white);
+		cursor: pointer;
+	}
+	.topic-menu summary::-webkit-details-marker {
+		display: none;
+	}
+	.topic-menu[open] summary,
+	.topic-menu summary:hover {
+		background-color: var(--sl-color-gray-6);
+	}
+	.topic-menu nav {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 0.5rem);
+		z-index: 30;
+		display: flex;
+		flex-direction: column;
+		min-width: 12rem;
+		padding: 0.4rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.6rem;
+		background-color: var(--sl-color-bg-nav);
+		box-shadow: var(--sl-shadow-md);
+	}
+	.topic-menu nav a {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.55rem 0.7rem;
+		border-radius: 0.4rem;
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+		font-size: var(--sl-text-sm);
+	}
+	.topic-menu nav a:hover,
+	.topic-menu nav a[aria-current='page'] {
+		color: var(--sl-color-white);
+		background-color: var(--sl-color-gray-6);
+	}
+	.topic-menu nav a :global(.tab-icon) {
+		color: var(--sl-color-accent);
+	}
+	.topic-menu nav .gh {
+		margin-top: 0.3rem;
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--sl-color-hairline-light);
+		border-radius: 0;
+	}
+
+	@media (min-width: 64rem) {
+		.topic-tabs {
+			display: flex;
+		}
+		.topic-menu {
+			display: none;
+		}
+	}
+</style>

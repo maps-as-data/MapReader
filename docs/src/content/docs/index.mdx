@@ -1,0 +1,81 @@
+---
+title: MapReader
+description: Find visual features and text across thousands of maps, and other images, with an open-source Python library.
+template: splash
+hero:
+  title: Find what's on thousands of maps
+  tagline: MapReader is an open-source Python library that spots features and reads text across whole map collections, and works on other images too.
+  actions:
+    - text: Get started
+      link: getting-started/quickstart/
+      icon: right-arrow
+    - text: See examples
+      link: examples/
+      variant: secondary
+---
+
+import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+import Feature from '../../components/Feature.astro';
+import PatchMap from '../../components/PatchMap.astro';
+import railways from '../../assets/static/tutorial_classification_one_inch_maps_001.png';
+import patches from '../../assets/static/show_par_RGB_0.5.png';
+import plants from '../../assets/static/tutorial_classification_plant_phenotype.png';
+
+## What you can do with MapReader
+
+<div class="features">
+	<Feature title="Find features across a whole collection" image={railways} alt="Railways found across OS one-inch map sheets" href="examples/#whole-pipeline" linkText="See the railways example">
+		Label a few hundred map patches by hand, train a model, and let it label every patch in thousands of sheets: railways, buildings, coastlines, whatever your research needs.
+	</Feature>
+	<Feature title="Read the text on maps" visual="text" href="using-mapreader/step-by-step-guide/6-spot-text/" linkText="Spot text guide">
+		Detect and transcribe place names and labels with pre-trained text spotting models, and, for georeferenced maps, convert them to map coordinates.
+	</Feature>
+	<Feature title="Start from whatever maps you have" image={patches} alt="A map sheet sliced into a grid of patches, coloured by pixel value" href="using-mapreader/input-guidance/file-map-options/" linkText="Choosing maps and files">
+		Download from tile servers or IIIF collections, or load scans from your own disk. MapReader slices every sheet into patches and keeps track of where each one sits.
+	</Feature>
+	<Feature title="Go beyond maps" image={plants} alt="Plant photos with patches classified as plant or background" href="examples/#beyond-the-pipeline" linkText="See non-map examples">
+		The same patch-based approach works on any large set of images, from plant photos to handwritten digits.
+	</Feature>
+</div>
+
+## See the output
+
+Every patch gets a label and a confidence score. With georeferenced maps, the results land on a real map, ready to combine with census records, gazetteers or other geospatial data. Drag the threshold to see how confidence changes what counts as a railway.
+
+<Aside type="caution" title="Synthetic demo data">
+	These predictions are generated for the demo, not produced by a real model.
+	The [interactive tutorial](tutorials/explore-predictions/) explains how to load your own.
+</Aside>
+
+<PatchMap src="data/demo-predictions.geojson" label="railspace" />
+
+## Is it for you?
+
+MapReader pays off when you have **more maps than you can annotate by hand**, you want to **try out research questions quickly** before committing to manual vector data, or your maps are **too old for precise geolocated data** to make sense. Its output comes from a model, so expect some errors: it suits questions at scale, not ones that need every patch to be right.
+
+You will need some Python and the terminal. If those are new, [coding basics](in-depth-resources/coding-basics/terminal/) will get you there.
+
+## Where to start
+
+<CardGrid>
+	<LinkCard title="I research with maps" description="Install MapReader, try it on a few sheets, then follow a full example." href="getting-started/quickstart/" />
+	<LinkCard title="I hold a map collection" description="How MapReader works with tile servers and IIIF, what it produces, and the models and data already made." href="introduction/what-is-mapreader/" />
+	<LinkCard title="I write code" description="The API reference, and how to contribute to MapReader." href="api/mapreader/" />
+</CardGrid>
+
+<div class="cite-box not-content">
+	<p><strong>Cite MapReader.</strong> Wood, R., Hosseini, K., Westerling, K., Smith, A., Beelen, K., Wilson, D. C. S. & McDonough, K. (2024). MapReader: Open software for the visual analysis of maps. <em>Journal of Open Source Software</em>, 9(101), 6434. <a href="https://doi.org/10.21105/joss.06434">doi:10.21105/joss.06434</a></p>
+	<p><a href="https://github.com/maps-as-data/MapReader#how-to-cite-mapreader">BibTeX and other ways to cite MapReader</a></p>
+</div>
+
+<p class="maintained">MapReader is open source (MIT), started in <a href="https://livingwithmachines.ac.uk/">Living with Machines</a> in 2019 and now maintained by <a href="https://github.com/maps-as-data">maps-as-data</a>. <a href="community-and-contributions/joining-the-community/">Community</a></p>
+
+<style>{`
+	.features { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-top: 1rem; }
+	@media (min-width: 45rem) { .features { grid-template-columns: 1fr 1fr; } }
+	.features > * { margin: 0 !important; }
+	.cite-box { margin-top: 2rem; padding: 1rem 1.2rem; border-left: 3px solid var(--sl-color-accent); background: var(--sl-color-gray-6); border-radius: 0 0.5rem 0.5rem 0; font-size: var(--sl-text-sm); }
+	.cite-box p { margin: 0; }
+	.cite-box p + p { margin-top: 0.4rem; }
+	.maintained { margin-top: 2rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+`}</style>

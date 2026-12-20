@@ -1,0 +1,52 @@
+---
+/**
+ * Sidebar for the proposed structure:
+ *  - topics are in the header on wide screens; below 64rem the header tabs are hidden, so the
+ *    topic list from starlight-sidebar-topics is shown at the top of the sidebar instead
+ *  - the version picker is docked in the bottom-left corner (filled from Read the Docs by
+ *    src/scripts/versions.ts)
+ */
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import TopicList from '../TopicList.astro';
+---
+
+<div class="narrow-topics"><TopicList /></div>
+<Default><slot /></Default>
+<div class="version-dock print:hidden" data-docs-version-slot></div>
+
+<script>
+	import '../../scripts/versions';
+</script>
+
+<style>
+	@media (min-width: 64rem) {
+		.narrow-topics {
+			display: none;
+		}
+	}
+
+	/* bottom-left corner: pushed down when the menu is short, sticky when it scrolls */
+	.version-dock {
+		margin-top: auto;
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
+		margin-inline: calc(-1 * var(--sl-sidebar-pad-x));
+		padding: 0.6rem var(--sl-sidebar-pad-x);
+		border-top: 1px solid var(--sl-color-hairline-light);
+		background-color: var(--sl-color-black);
+	}
+	/* Starlight ends the sidebar with a 1px ::after spacer, plus the flex gap; with the dock
+	   there that would leave a strip below it once you scroll to the end */
+	:global(.sidebar-content:has(> .version-dock))::after {
+		display: none;
+	}
+	.version-dock:empty {
+		display: none; /* outside Read the Docs, e.g. `npm run dev` */
+	}
+	@media (min-width: 50rem) {
+		.version-dock {
+			background-color: var(--sl-color-bg-sidebar);
+		}
+	}
+</style>

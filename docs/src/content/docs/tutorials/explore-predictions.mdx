@@ -1,0 +1,75 @@
+---
+title: Explore patch predictions
+description: An interactive look at what MapReader's patch classification produces.
+# example pages are full width with no menu, like the Examples page they are linked from
+template: splash
+---
+
+import PatchMap from '../../../components/PatchMap.astro';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+<a class="back-link" href="../../examples/">← All examples</a>
+
+After you run a fine-tuned classifier over your patches, MapReader gives you one prediction per
+patch: a label and a confidence score. Saved as GeoJSON, that output can be explored directly in
+the docs.
+
+<Aside type="caution" title="Synthetic demo data">
+	The predictions below are **made up** (`docs/scripts/make_demo_data.py`) to show what the
+	output looks like; they will be replaced with real predictions from one of the examples. The
+	basemap is real: the Ordnance Survey One-inch 2nd edition, from the National Library of Scotland.
+</Aside>
+
+<PatchMap src="data/demo-predictions.geojson" label="railspace" />
+
+## How this output is produced
+
+<Steps>
+
+1. Load and patchify the map sheets:
+
+   ```python
+   from mapreader import loader
+
+   my_files = loader("./maps/*.png")
+   my_files.add_metadata("./maps/metadata.csv")
+   my_files.patchify_all(patch_size=400)
+   ```
+
+2. Predict with your fine-tuned model, then save the patch DataFrame with its geometry:
+
+   ```python
+   patch_df.to_file("predictions.geojson", driver="GeoJSON")
+   ```
+
+3. Drop the file into the docs and point the `<PatchMap>` component at it:
+
+   ```mdx
+   <PatchMap src="data/predictions.geojson" label="railspace" />
+   ```
+
+</Steps>
+
+## Run it yourself
+
+The map above shows _output_. MapReader itself depends on PyTorch, rasterio and other native
+libraries that can't run in the browser, so for the full pipeline you need a real Python
+environment:
+
+<Tabs>
+	<TabItem label="Colab">
+		Open the tutorial notebook in Google Colab. (In the real site this would be a badge that links
+		to the matching notebook in `mapreader-examples` at this docs version.)
+	</TabItem>
+	<TabItem label="Local">
+		```bash
+		pip install mapreader
+		git clone https://github.com/maps-as-data/mapreader-examples
+		```
+	</TabItem>
+</Tabs>
+
+<style>{`
+	.back-link { display: inline-block; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); text-decoration: none; }
+	.back-link:hover { color: var(--sl-color-accent); }
+`}</style>

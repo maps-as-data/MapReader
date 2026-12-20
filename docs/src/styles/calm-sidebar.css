@@ -1,0 +1,75 @@
+/*
+ * Quieter sidebar for the proposed structure.
+ * Starlight renders EVERY group label (nested ones too) large and bold, which is most of what
+ * made the ported menu feel heavy. Here:
+ *   - top-level groups become small, muted section headings
+ *   - nested groups look like ordinary items with a caret
+ *   - the current page is tinted, not a solid block
+ * (Unlayered rules win over Starlight's @layer starlight.core.)
+ */
+
+/* topic switcher at the top of the sidebar */
+ul.starlight-sidebar-topics a {
+	font-weight: 500;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-2);
+	padding-block: 0.2em;
+}
+ul.starlight-sidebar-topics a.starlight-sidebar-topics-current {
+	color: var(--sl-color-white);
+	font-weight: 600;
+}
+ul.starlight-sidebar-topics .starlight-sidebar-topics-icon {
+	border-color: var(--sl-color-gray-5);
+	padding: 0.2rem;
+}
+
+/* top-level group labels: section headings */
+.sidebar-content .top-level > li > details > summary .large {
+	font-size: var(--sl-text-xs);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--sl-color-gray-3);
+}
+.sidebar-content .top-level > li + li {
+	margin-top: 0.15rem;
+}
+/* space only around groups, so plain links stay a tight list */
+.sidebar-content .top-level > li:has(> details) + li,
+.sidebar-content .top-level > li + li:has(> details) {
+	margin-top: 1.1rem;
+}
+
+/* nested group labels: like normal links */
+.sidebar-content ul ul .group-label .large {
+	font-size: var(--sl-text-sm);
+	font-weight: 400;
+	color: var(--sl-color-gray-2);
+}
+
+/* no vertical guide line on the first level, so items sit flush under their heading */
+.sidebar-content .top-level > li > details > ul > li {
+	border-inline-start: 0;
+	margin-inline-start: 0;
+}
+
+/* current page: tint instead of a solid accent block */
+.sidebar-content [aria-current='page'],
+.sidebar-content [aria-current='page']:hover,
+.sidebar-content [aria-current='page']:focus {
+	font-weight: 500;
+	color: var(--sl-color-text-accent);
+	background-color: color-mix(in srgb, var(--sl-color-accent) 12%, transparent);
+}
+
+/* top-level single links (not in a group) */
+.sidebar-content .top-level > li > a.large {
+	font-size: var(--sl-text-sm);
+	font-weight: 400;
+	color: var(--sl-color-gray-2);
+}
+.sidebar-content .top-level > li > a.large[aria-current='page'] {
+	color: var(--sl-color-text-accent);
+	font-weight: 500;
+}

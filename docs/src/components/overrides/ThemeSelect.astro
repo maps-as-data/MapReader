@@ -1,0 +1,71 @@
+---
+/**
+ * One-click light/dark toggle (sun / moon) instead of Starlight's Dark/Light/Auto dropdown.
+ * Until someone clicks it, the site follows the operating system setting, as before.
+ * Uses Starlight's own storage key, so the inline no-flash script in <head> keeps working.
+ */
+import { Icon } from '@astrojs/starlight/components';
+---
+
+<mr-theme-toggle>
+	<button type="button" aria-label="Switch to light theme" title="Switch to light theme">
+		<Icon name="sun" class="icon-sun" size="1.15rem" />
+		<Icon name="moon" class="icon-moon" size="1.15rem" />
+	</button>
+</mr-theme-toggle>
+
+<script>
+	const KEY = 'starlight-theme';
+	const systemTheme = () => (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+	const current = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+	function apply(theme: 'light' | 'dark') {
+		document.documentElement.dataset.theme = theme;
+		const next = theme === 'dark' ? 'light' : 'dark';
+		document.querySelectorAll('mr-theme-toggle button').forEach((b) => {
+			b.setAttribute('aria-label', `Switch to ${next} theme`);
+			b.setAttribute('title', `Switch to ${next} theme`);
+		});
+	}
+
+	// follow the OS until the reader picks a theme
+	matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+		if (!localStorage.getItem(KEY)) apply(systemTheme());
+	});
+
+	class ThemeToggle extends HTMLElement {
+		connectedCallback() {
+			apply(current());
+			this.querySelector('button')!.addEventListener('click', () => {
+				const next = current() === 'dark' ? 'light' : 'dark';
+				localStorage.setItem(KEY, next);
+				apply(next);
+			});
+		}
+	}
+	customElements.define('mr-theme-toggle', ThemeToggle);
+</script>
+
+<style>
+	button {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+		transition: color 0.15s, border-color 0.15s;
+	}
+	button:hover {
+		color: var(--sl-color-white);
+		border-color: var(--sl-color-gray-3);
+	}
+	/* show what you'll switch TO: moon in light mode, sun in dark mode */
+	:global([data-theme='light']) .icon-sun,
+	:global([data-theme='dark']) .icon-moon {
+		display: none;
+	}
+</style>

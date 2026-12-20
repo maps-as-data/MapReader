@@ -1,0 +1,147 @@
+---
+/**
+ * A MapReader pipeline drawn from text. Stages live in src/data/pipeline-stages.yaml.
+ *
+ *   <Pipeline stages={['download', 'load', 'spot-text']} label="Text spotting pipeline" />
+ *
+ * Plain HTML/CSS: follows light/dark mode, scales with the page, is searchable,
+ * and is read as an ordered list by screen readers.
+ */
+import { getEntry } from 'astro:content';
+
+interface Props {
+	stages: string[];
+	label: string;
+}
+const { stages, label } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const entries = await Promise.all(
+	stages.map(async (id) => {
+		const entry = await getEntry('pipelineStages', id);
+		if (!entry) throw new Error(`<Pipeline>: unknown stage "${id}" (see src/data/pipeline-stages.yaml)`);
+		return entry.data;
+	}),
+);
+---
+
+<figure class="pipeline not-content">
+	<ol aria-label={label}>
+		{
+			entries.map((s) => (
+				<li class:list={['stage', { optional: s.optional }]}>
+					<div class="title">
+						<a href={`${base}/${s.api}`}>{s.title}</a>
+						{s.optional && <span class="badge">optional</span>}
+					</div>
+					<ul class="items">
+						{s.items.map((item) => (
+							<li>{item}</li>
+						))}
+					</ul>
+				</li>
+			))
+		}
+	</ol>
+	<figcaption>{label}</figcaption>
+</figure>
+
+<style>
+	.pipeline {
+		margin-block: 1.5rem;
+		--stage-accent: var(--sl-color-accent);
+		--stage-bg: var(--sl-color-accent-low);
+		--line: var(--sl-color-gray-4);
+	}
+	ol {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		gap: 1.6rem; /* room for the connector */
+	}
+	.stage {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(9rem, 14rem) 1fr;
+		border: 1px solid var(--line);
+		border-radius: 0.5rem;
+		overflow: visible;
+		background: var(--sl-color-bg);
+	}
+	/* down-arrow connector between stages */
+	.stage + .stage::before {
+		content: '';
+		position: absolute;
+		left: 2rem;
+		top: -1.6rem;
+		height: 1.6rem;
+		border-left: 2px solid var(--line);
+	}
+	.stage + .stage::after {
+		content: '';
+		position: absolute;
+		left: calc(2rem - 5px);
+		top: -0.55rem;
+		border: 6px solid transparent;
+		border-top: 7px solid var(--line);
+		border-bottom: 0;
+	}
+	.title {
+		padding: 0.75rem 1rem;
+		background: var(--stage-bg);
+		border-right: 1px solid var(--line);
+		border-radius: 0.5rem 0 0 0.5rem;
+		font-weight: 700;
+		font-size: var(--sl-text-lg);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+	}
+	.title a {
+		color: var(--sl-color-white);
+		text-decoration: none;
+	}
+	.title a:hover {
+		text-decoration: underline;
+	}
+	.optional .title {
+		background: var(--sl-color-gray-6);
+	}
+	.badge {
+		font-size: var(--sl-text-2xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		padding: 0.05rem 0.4rem;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		color: var(--sl-color-gray-2);
+	}
+	.items {
+		margin: 0;
+		padding: 0.75rem 1rem 0.75rem 2rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+	}
+	.items li + li {
+		margin-top: 0.15rem;
+	}
+	figcaption {
+		margin-top: 0.6rem;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		text-align: center;
+	}
+	@media (max-width: 40rem) {
+		.stage {
+			grid-template-columns: 1fr;
+		}
+		.title {
+			border-right: 0;
+			border-bottom: 1px solid var(--line);
+			border-radius: 0.5rem 0.5rem 0 0;
+		}
+	}
+</style>

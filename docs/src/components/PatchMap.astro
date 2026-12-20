@@ -1,0 +1,151 @@
+---
+/**
+ * Interactive viewer for MapReader patch-classification output.
+ * Renders precomputed predictions (GeoJSON) over a historic NLS basemap: no Python in
+ * the browser, so it works for any model, however heavy (torch etc.).
+ */
+interface Props {
+	src: string; // path relative to the site base, e.g. "data/demo-predictions.geojson"
+	label?: string; // the positive class
+	center?: [number, number];
+	zoom?: number;
+}
+const { src, label = 'railspace', center = [55.86, -4.255], zoom = 14 } = Astro.props;
+const url = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${src}`;
+---
+
+<patch-map data-src={url} data-label={label} data-center={JSON.stringify(center)} data-zoom={zoom}>
+	<div class="controls not-content">
+		<label>
+			Confidence ≥ <output class="thr-out">0.50</output>
+			<input class="thr" type="range" min="0.5" max="0.99" step="0.01" value="0.5" />
+		</label>
+		<label>
+			Opacity
+			<input class="opacity" type="range" min="0" max="1" step="0.05" value="0.6" />
+		</label>
+		<fieldset>
+			<legend class="sr-only">Basemap</legend>
+			<label><input type="radio" name="basemap" value="nls" checked /> 1890s OS (NLS)</label>
+			<label><input type="radio" name="basemap" value="osm" /> Today (OSM)</label>
+		</fieldset>
+		<p class="stats" aria-live="polite">Loading predictions…</p>
+	</div>
+	<div class="map not-content" role="application" aria-label="Map of patch predictions"></div>
+	<p class="hint">Click a patch to inspect it. Drag the slider to see how the confidence threshold changes what counts as <code>{label}</code>.</p>
+</patch-map>
+
+<script>
+	import L from 'leaflet';
+	import 'leaflet/dist/leaflet.css';
+
+	class PatchMap extends HTMLElement {
+		connectedCallback() {
+			const el = this.querySelector('.map') as HTMLElement;
+			const label = this.dataset.label!;
+			const map = L.map(el, { scrollWheelZoom: false }).setView(JSON.parse(this.dataset.center!), Number(this.dataset.zoom));
+			const bases = {
+				nls: L.tileLayer('https://mapseries-tilesets.s3.amazonaws.com/1inch_2nd_ed/{z}/{x}/{y}.png', {
+					maxZoom: 16,
+					attribution: 'Historic map: <a href="https://maps.nls.uk/">National Library of Scotland</a> (CC-BY)',
+				}),
+				osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+					maxZoom: 19,
+					attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+				}),
+			};
+			let base = bases.nls.addTo(map);
+			this.querySelectorAll<HTMLInputElement>('input[name=basemap]').forEach((r) =>
+				r.addEventListener('change', () => {
+					map.removeLayer(base);
+					base = bases[r.value as 'nls' | 'osm'].addTo(map);
+				}),
+			);
+
+			const thr = this.querySelector('.thr') as HTMLInputElement;
+			const thrOut = this.querySelector('.thr-out') as HTMLOutputElement;
+			const op = this.querySelector('.opacity') as HTMLInputElement;
+			const stats = this.querySelector('.stats') as HTMLElement;
+
+			fetch(this.dataset.src!)
+				.then((r) => r.json())
+				.then((fc) => {
+					const total = fc.features.length;
+					const isHit = (f: any) => f.properties.predicted_label === label && f.properties.conf >= Number(thr.value);
+					const style = (f: any) => {
+						const hit = isHit(f);
+						return {
+							color: hit ? '#b91c1c' : '#64748b',
+							weight: hit ? 1 : 0.3,
+							fillColor: '#dc2626',
+							fillOpacity: hit ? Number(op.value) * f.properties.conf : 0,
+							opacity: hit ? 0.9 : 0.25,
+						};
+					};
+					const layer = L.geoJSON(fc, {
+						style,
+						onEachFeature: (f, l) =>
+							l.bindPopup(
+								`<strong>${f.properties.image_id}</strong><br>` +
+									`predicted: <code>${f.properties.predicted_label}</code><br>` +
+									`confidence: ${f.properties.conf.toFixed(3)}<br>` +
+									`pixel bounds: ${f.properties.pixel_bounds}`,
+							),
+					}).addTo(map);
+					const update = () => {
+						thrOut.textContent = Number(thr.value).toFixed(2);
+						layer.setStyle(style as any);
+						const n = fc.features.filter(isHit).length;
+						stats.textContent = `${n} of ${total} patches classified as “${label}” at this threshold (${((100 * n) / total).toFixed(1)}%).`;
+					};
+					thr.addEventListener('input', update);
+					op.addEventListener('input', update);
+					update();
+				})
+				.catch(() => (stats.textContent = 'Could not load predictions.'));
+		}
+	}
+	customElements.define('patch-map', PatchMap);
+</script>
+
+<style>
+	patch-map {
+		display: block;
+		margin-block: 1.5rem;
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.5rem;
+		align-items: center;
+		font-size: var(--sl-text-sm);
+		margin-bottom: 0.5rem;
+	}
+	.controls label {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+	}
+	fieldset {
+		border: 0;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		gap: 0.75rem;
+	}
+	.stats {
+		flex-basis: 100%;
+		margin: 0;
+		color: var(--sl-color-gray-2);
+	}
+	.map {
+		height: 460px;
+		border-radius: 0.5rem;
+		border: 1px solid var(--sl-color-gray-5);
+		z-index: 0;
+	}
+	.hint {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+</style>

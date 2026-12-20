@@ -1,0 +1,63 @@
+---
+title: Quickstart
+description: Install MapReader, load your maps and slice them into patches in a few minutes.
+sidebar:
+  order: 0
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+Get MapReader running and see your own maps as patches, the starting point for everything else.
+
+**You will need** Python 3.9–3.12, a terminal, and a few map images (PNG, JPEG or TIFF) in a folder.
+New to these? See [coding basics](../../in-depth-resources/coding-basics/terminal/).
+
+<Steps>
+
+1. **Create an environment and install MapReader**
+
+   ```bash
+   python3 -m venv mapreader
+   source mapreader/bin/activate
+   pip install mapreader jupyter
+   ```
+
+   Prefer conda, or need text spotting? The [full install guide](../installation-instructions/1-set-up-virtual-environment/) covers every option.
+
+2. **Open a notebook next to your maps**
+
+   Put your images in a `maps` folder, then start Jupyter from the folder that contains it:
+
+   ```bash
+   jupyter notebook
+   ```
+
+3. **Load your maps and slice them into patches**
+
+   ```python
+   from mapreader import loader
+
+   my_files = loader("./maps/*.png")
+   my_files.patchify_all(patch_size=100)
+   ```
+
+   This saves 100 × 100 pixel patches in `./patches_100_pixel`.
+
+4. **Look at the result**
+
+   ```python
+   my_files.show_sample(num_samples=3, tree_level="patch")
+   parent_df, patch_df = my_files.convert_images()
+   patch_df.head()
+   ```
+
+   You now have one row per patch, with its parent map and pixel bounds: ready to annotate.
+
+</Steps>
+
+## Next steps
+
+- **Find features:** [annotate](../../using-mapreader/step-by-step-guide/3-annotate/) some patches, then [train a classifier](../../using-mapreader/step-by-step-guide/4-classify/train/).
+- **Read text:** run [text spotting](../../using-mapreader/step-by-step-guide/6-spot-text/) on the same maps.
+- **Georeferenced maps?** [Add their metadata](../../using-mapreader/step-by-step-guide/2-load/) so every patch gets coordinates.
+- **Learn by example:** follow a [whole-pipeline notebook](../../examples/#whole-pipeline).

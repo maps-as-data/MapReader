@@ -1,0 +1,149 @@
+# Everything that used to be split across "Worked examples", "Interactive tutorials"
+# and workshop repos, in one list. Rendered by <ExampleExplorer /> (and workshops by <WorkshopList />).
+# In the real setup this file could be generated from mapreader-examples (one entry per notebook).
+#
+#   kind:    interactive (runs in the docs) | notebook (run it yourself) | workshop (dated materials)
+#   scope:   pipeline -> runs a whole pipeline, start to finish
+#            step     -> focuses on one or two steps (listed under each step in `stages`)
+#            beyond   -> uses MapReader outside the usual "maps in, labelled patches out" pipeline
+#   stages:  pipeline stage ids from pipeline-stages.yaml (for `pipeline`: the steps it runs)
+#   departs: for `beyond`: one line on how it differs from the usual pipeline
+#   level:   beginner | intermediate | advanced
+#   keywords: free-form topics for the filter (e.g. IIIF, text spotting); keep them few and reusable
+#   tags:    (legacy) free-form labels
+#   image:   optional thumbnail, relative to this file
+#   notebook: path in mapreader-examples; rendered as a docs page by scripts/gen_notebooks.py,
+#             and the card links to that page instead of GitHub
+#   variants: other notebooks for the same example ({label, notebook})
+#   gpu:     shown in the run instructions when the notebook needs a GPU to finish in reasonable time
+#   runtime, tested_with, data_credit: optional facts for the notebook page header
+#            (leave out rather than guess: the page only shows what is filled in)
+
+- id: explore-predictions
+  title: Explore patch predictions
+  summary: See what patch classification produces. Adjust the confidence threshold and inspect patches on an 1890s OS map.
+  kind: interactive
+  level: beginner
+  keywords: [classification, georeferenced output]
+  scope: step
+  stages: [predict, post-process]
+  tags: [classification, maps]
+  link: tutorials/explore-predictions/
+
+- id: classification-one-inch
+  title: Find railways on OS one-inch maps
+  summary: The full classification pipeline end to end, from downloading tiles to predicting railspace patches.
+  kind: notebook
+  level: beginner
+  keywords: [classification, OS maps, tile servers]
+  scope: pipeline
+  stages: [download, load, annotate, train, predict, post-process]
+  tags: [classification, maps]
+  image: ../assets/static/tutorial_classification_one_inch_maps_001.png
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/classification_one_inch_maps
+  notebook: notebooks/geospatial/classification_one_inch_maps/Pipeline.ipynb
+  data_credit: Ordnance Survey one-inch maps, 2nd edition, scanned and served as tiles by the National Library of Scotland
+  gpu: training the classifier is slow without one.
+
+- id: context-classification-one-inch
+  title: Classify patches with context
+  summary: Use each patch together with its neighbours as model input, for features that span patch borders. Runs the full pipeline; the new part is training and prediction.
+  kind: notebook
+  level: advanced
+  keywords: [classification, context, OS maps]
+  scope: step
+  stages: [train, predict]
+  tags: [classification, maps]
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/context_classification_one_inch_maps
+  notebook: notebooks/geospatial/context_classification_one_inch_maps/Pipeline.ipynb
+  data_credit: Ordnance Survey one-inch maps, 2nd edition, scanned and served as tiles by the National Library of Scotland
+  gpu: training the classifier is slow without one.
+
+- id: text-spotting-one-inch
+  title: Spot text on OS one-inch maps
+  summary: Detect and recognise place names and labels on map sheets with a pre-trained text spotting model.
+  kind: notebook
+  level: intermediate
+  keywords: [text spotting, OS maps, DeepSolo, DPText-DETR]
+  scope: pipeline
+  stages: [download, load, spot-text]
+  tags: [text spotting, maps]
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/text_spotting_one_inch_maps
+  notebook: notebooks/geospatial/text_spotting_one_inch_maps/deepsolo/Pipeline.ipynb
+  data_credit: Ordnance Survey one-inch maps, 2nd edition, scanned and served as tiles by the National Library of Scotland
+  gpu: the text spotting models need one.
+  variants:
+    - { label: DPText-DETR, notebook: notebooks/geospatial/text_spotting_one_inch_maps/dptext-detr/Pipeline.ipynb }
+
+- id: iiif-download
+  title: Download maps via IIIF
+  summary: Fetch map images from any IIIF-compliant collection and load them into MapReader.
+  kind: notebook
+  level: intermediate
+  keywords: [IIIF]
+  scope: step
+  stages: [download]
+  tags: [download, maps]
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/iiif_download
+  notebook: notebooks/geospatial/iiif_download/Pipeline.ipynb
+
+- id: plant-phenotype
+  title: Classify plant phenotypes
+  summary: MapReader beyond maps, applied to non-georeferenced images of plants.
+  kind: notebook
+  level: intermediate
+  keywords: [classification, non-map images]
+  stages: [load, annotate, train, predict]
+  scope: beyond
+  departs: Non-map images with no coordinates, so no download step and no georeferenced output.
+  tags: [classification, other images]
+  image: ../assets/static/tutorial_classification_plant_phenotype.png
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/non-geospatial/classification_plant_phenotype
+  notebook: notebooks/non-geospatial/classification_plant_phenotype/Pipeline.ipynb
+  gpu: training the classifier is slow without one.
+
+- id: mnist
+  title: Classify MNIST digits
+  summary: Handwritten digits, a small and quick dataset for trying out classification.
+  kind: notebook
+  level: beginner
+  keywords: [classification, non-map images]
+  stages: [train, predict]
+  scope: beyond
+  departs: "Classifies whole images instead of patches, so there is no patchify step."
+  tags: [classification, other images]
+  image: ../assets/static/tutorial_classification_mnist.png
+  link: https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/non-geospatial/classification_mnist
+  notebook: notebooks/non-geospatial/classification_mnist/Pipeline.ipynb
+
+- id: workshop-dh2025
+  title: DH 2025 workshop
+  summary: Materials from the ADHO Digital Humanities 2025 MapReader workshop.
+  kind: workshop
+  date: 2025-07
+  tags: [workshop]
+  link: https://github.com/maps-as-data/workshop-dh2025
+
+- id: workshop-edhs-2025
+  title: EDHS session, January 2025
+  summary: Materials from the EDHS MapReader session.
+  kind: workshop
+  date: 2025-01
+  tags: [workshop]
+  link: https://github.com/maps-as-data/edhs-jan-2025
+
+- id: workshop-scai-2025
+  title: SCAI Winter School, January 2025
+  summary: Materials from the SCAI Winter School MapReader session.
+  kind: workshop
+  date: 2025-01
+  tags: [workshop]
+  link: https://github.com/maps-as-data/scai-mapreader-jan-2025
+
+- id: workshop-autumn-2024
+  title: Autumn workshop 2024
+  summary: Materials from the MapReader autumn 2024 workshop.
+  kind: workshop
+  date: 2024-10
+  tags: [workshop]
+  link: https://github.com/maps-as-data/mapreader-autumn-workshop-2024

@@ -1,0 +1,107 @@
+---
+// Copy of starlight-sidebar-topics' Topics.astro (v0.9.0), using TopicIcon so custom icons work.
+import { Badge } from '@astrojs/starlight/components'
+import TopicIcon from './TopicIcon.astro'
+
+const { hasSidebar } = Astro.locals.starlightRoute
+const { isPageWithTopic } = Astro.locals.starlightSidebarTopics
+
+const { topics } = Astro.locals.starlightSidebarTopics
+---
+
+{hasSidebar && isPageWithTopic && (
+<ul class="starlight-sidebar-topics">
+  {
+    topics.map((topic) => {
+      const { class: className, ...attrs } = topic.attrs || {}
+
+      return (
+        <li>
+          <a
+            {...attrs}
+            href={topic.link}
+            class:list={[{ 'starlight-sidebar-topics-current': topic.isCurrent }, className]}
+          >
+            {topic.icon && (
+              <div class="starlight-sidebar-topics-icon">
+                <TopicIcon name={topic.icon} />
+              </div>
+            )}
+            <div>
+              {topic.label}
+              {topic.badge && (
+                <>
+                  {' '}
+                  <Badge class="starlight-sidebar-topics-badge" text={topic.badge.text} variant={topic.badge.variant} />
+                </>
+              )}
+            </div>
+          </a>
+        </li>
+      )
+    })
+  }
+</ul>
+)}
+
+<style>
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  ul::after {
+    content: '';
+    display: block;
+    margin-top: 1rem;
+    height: 1px;
+    border-top: 1px solid var(--sl-color-hairline-light);
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  li + li {
+    margin-top: 0.25rem;
+  }
+
+  a {
+    align-items: center;
+    color: var(--sl-color-white);
+    display: flex;
+    font-size: var(--sl-text-base);
+    font-weight: 600;
+    gap: 0.5rem;
+    line-height: 1.5;
+    padding: 0.3em 0.5rem;
+    text-decoration: none;
+  }
+
+  a:is(.starlight-sidebar-topics-current, :hover, :focus-visible) {
+    color: var(--sl-color-accent-high);
+  }
+
+  :global([data-theme='light']) a.starlight-sidebar-topics-current {
+    color: var(--sl-color-accent);
+  }
+
+  .starlight-sidebar-topics-icon {
+    align-items: center;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-gray-4);
+    display: flex;
+    justify-content: center;
+    padding: 0.25rem;
+  }
+
+  a:is(.starlight-sidebar-topics-current, :hover, :focus-visible) .starlight-sidebar-topics-icon {
+    background-color: var(--sl-color-text-accent);
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-text-invert);
+  }
+
+  .starlight-sidebar-topics-badge {
+    margin-inline-start: 0.25em;
+  }
+</style>

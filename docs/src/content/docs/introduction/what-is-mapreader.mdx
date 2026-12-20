@@ -1,0 +1,39 @@
+---
+title: How MapReader works
+description: The patchwork method, and the classification and text spotting pipelines built on it.
+---
+
+import { Image } from 'astro:assets';
+import patchify from '../../../assets/patchify.png';
+import Pipeline from '../../../components/Pipeline.astro';
+
+Everything in MapReader rests on one idea: slice each map into small square **patches**, then work
+patch by patch. On top of that sit two pipelines:
+
+- **Classification pipeline**: fine-tune a classification model and predict the labels of patches created from a parent image.
+- **Text spotting pipeline**: detect and recognise text in map images.
+
+MapReader was developed in the [Living with Machines](https://livingwithmachines.ac.uk/) project to analyse large collections of historical maps. It is a _generalisable_ computer vision tool that can be applied to _any images_ in a wide variety of domains.
+
+## The patchwork method
+
+MapReader is based on the "patchwork method": whole map images are sliced into a grid of squares, or _patches_.
+
+<Image src={patchify} alt="A map sheet divided into a grid of square patches" />
+
+This way of pre-processing map images makes it possible to use image classification to identify visual features within maps. The [interactive tutorial](../../tutorials/explore-predictions/) lets you explore what that output looks like.
+
+## The classification pipeline
+
+The classification pipeline was the original MapReader pipeline. It trains a model to recognise visual features within map images and to identify the patches that contain those features across entire map collections.
+
+<Pipeline
+	label="The classification pipeline"
+	stages={['download', 'load', 'annotate', 'train', 'predict', 'post-process']}
+/>
+
+## The text spotting pipeline
+
+The text spotting pipeline detects and recognises text in map images using a pre-trained text spotting model.
+
+<Pipeline label="The text spotting pipeline" stages={['download', 'load', 'spot-text']} />

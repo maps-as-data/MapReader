@@ -1,0 +1,69 @@
+# The stages of MapReader's pipelines, rendered by <Pipeline stages={[...]} />.
+# Edit here: every diagram that uses a stage updates with it (e.g. "load" is shared
+# by the classification and text-spotting pipelines).
+#
+#   title:    shown in the left-hand box
+#   optional: true -> drawn in the muted "optional" style
+#   api:      path (relative to the docs root) that the title links to
+#   items:    the bullet points
+#   guide:    the step-by-step guide page for this stage (used by the examples gallery)
+
+download:
+  title: Download
+  guide: using-mapreader/step-by-step-guide/1-download/
+  optional: true
+  api: api/download/sheet_downloader/
+  items:
+    - Download maps from tile servers
+
+load:
+  title: Load & patchify
+  guide: using-mapreader/step-by-step-guide/2-load/
+  api: api/load/images/
+  items:
+    - Load locally saved image files (e.g. map images)
+    - Load locally saved metadata
+    - Slice images into patches (i.e. "patchify") for analysis
+    - Calculate image properties (e.g. pixel intensities)
+    - Visualise parent images, patches and their properties
+
+annotate:
+  title: Annotate
+  guide: using-mapreader/step-by-step-guide/3-annotate/
+  api: api/annotate/annotator/
+  items:
+    - Set up annotation tasks
+    - Annotate (i.e. add labels to) patches based on visual features
+
+train:
+  title: Train
+  guide: using-mapreader/step-by-step-guide/4-classify/train/
+  api: api/classify/classifier/
+  items:
+    - Import and set up a classification model
+    - Train a classification model to recognise visual features corresponding to image or patch labels
+    - Test and evaluate model performance
+
+predict:
+  title: Predict
+  guide: using-mapreader/step-by-step-guide/4-classify/infer/
+  api: api/classify/classifier/
+  items:
+    - Infer patch labels using the fine-tuned classification model
+    - Save predictions
+
+post-process:
+  title: Post-process
+  guide: using-mapreader/step-by-step-guide/5-post-process/
+  api: api/process/context_post_process/
+  items:
+    - Process outputs using context-based filtering rules
+    - Create occlusion analysis heatmaps to understand predictions
+
+spot-text:
+  title: Spot text
+  guide: using-mapreader/step-by-step-guide/6-spot-text/
+  api: api/spot_text/runner_base/
+  items:
+    - Detect and recognise text within patches
+    - Save results

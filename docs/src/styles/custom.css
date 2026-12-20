@@ -1,0 +1,123 @@
+/* MapReader theme tweaks on top of Starlight */
+:root {
+	--sl-color-accent-low: #3b1d0f;
+	--sl-color-accent: #b45309;
+	--sl-color-accent-high: #fde7c8;
+}
+:root[data-theme='light'] {
+	--sl-color-accent-low: #fde7c8;
+	--sl-color-accent: #b45309;
+	--sl-color-accent-high: #5b2a0c;
+}
+
+/* Narrower sidebars, leaving more room for content. Starlight uses one variable for both the
+   left menu and the right "On this page" panel (default 18.75rem). */
+:root {
+	--sl-sidebar-width: 15rem;
+	/* ...and give the reclaimed room to content (default 45rem); helps API tables and code */
+	--sl-content-width: 50rem;
+}
+/* the right panel's headings: a bit smaller to fit the narrower column */
+.right-sidebar-panel a {
+	font-size: var(--sl-text-xs);
+}
+
+/* Previous / Next links at the bottom of each page: compact instead of large cards */
+.pagination-links {
+	gap: 0.75rem;
+}
+.pagination-links a {
+	padding: 0.5rem 0.85rem;
+	box-shadow: none;
+	font-size: var(--sl-text-xs);
+	gap: 0.4rem;
+}
+.pagination-links a:hover {
+	border-color: var(--sl-color-accent);
+}
+.pagination-links .link-title {
+	font-size: var(--sl-text-base);
+	font-weight: 500;
+}
+.pagination-links svg {
+	width: 1rem;
+	height: 1rem;
+}
+
+/* Calmer heading scale (Starlight's desktop default: h1 42px, h2 35px, h3 29px, h4 24px).
+   Smaller steps keep the page title clearly on top while section headings stop shouting. */
+:root {
+	--sl-text-h1: 1.5rem; /* 24px */
+	--sl-text-h2: 1.375rem; /* 22px */
+	--sl-text-h3: 1.1875rem; /* 19px */
+	--sl-text-h4: 1.0625rem; /* 17px */
+	--sl-text-h5: 1rem;
+	--sl-line-height-headings: 1.25;
+}
+@media (min-width: 50rem) {
+	:root {
+		--sl-text-h1: 1.75rem; /* 28px: page title */
+		--sl-text-h2: 1.5rem; /* 24px */
+		--sl-text-h3: 1.25rem; /* 20px */
+		--sl-text-h4: 1.0625rem; /* 17px */
+		--sl-text-h5: 1rem;
+	}
+}
+h1#_top,
+.sl-markdown-content :is(h1, h2, h3, h4):not(:where(.not-content *)) {
+	letter-spacing: -0.01em;
+	font-weight: 600;
+}
+/* less padding around the page title block */
+.content-panel:has(h1#_top) {
+	padding-block: 1.25rem;
+}
+h1#_top {
+	margin-top: 0.5rem;
+}
+
+/* a little more air above sections, a little less below, so headings belong to what follows */
+.sl-markdown-content h2:not(:where(.not-content *)) {
+	margin-top: 2.25rem;
+}
+.sl-markdown-content :is(h2, h3):not(:where(.not-content *)) + * {
+	margin-top: 0.6rem;
+}
+
+/* "← All examples" link at the top of example pages */
+.back-link {
+	display: inline-block;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-3);
+	text-decoration: none;
+}
+.back-link:hover {
+	color: var(--sl-color-accent);
+}
+/* version picker (src/scripts/versions.ts) */
+.mr-version-select {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.mr-version-label {
+	font-size: 0.75rem;
+	color: var(--sl-color-gray-3);
+}
+.mr-version-select select {
+	font: inherit;
+	font-size: 0.8rem;
+	cursor: pointer;
+	padding: 0.2rem 0.5rem;
+	border-radius: 999px;
+	border: 1px solid var(--sl-color-gray-5);
+	background: transparent;
+	color: var(--sl-color-gray-2);
+}
+.mr-version-select select:hover {
+	border-color: var(--sl-color-gray-3);
+}
+.mr-version-select select option {
+	background: var(--sl-color-bg-nav);
+	color: var(--sl-color-text);
+}

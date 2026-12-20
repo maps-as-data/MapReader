@@ -1,0 +1,435 @@
+---
+/**
+ * The Examples page: filters on top; with no filter, an overview organised by the pipeline;
+ * with any filter, a flat grid of matching cards. Filters are kept in the URL
+ * (e.g. ?step=train&level=beginner) so a filtered view can be linked to.
+ *
+ * Data: src/data/examples.yaml (+ stage titles and guide links from pipeline-stages.yaml).
+ * Workshops (kind: workshop) are not shown here: they are listed on the Events page.
+ */
+import { getCollection } from 'astro:content';
+import Card from './ExampleCard.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const href = (link: string) => (link.startsWith('http') ? link : `${base}/${link}`);
+// examples with a notebook open its rendered page in the docs; the page links on to GitHub/Colab/Binder
+const exampleHref = (e: { link: string }) => href(e.link);
+
+const ORDER = ['explore-predictions', 'classification-one-inch', 'text-spotting-one-inch', 'context-classification-one-inch', 'iiif-download', 'plant-phenotype', 'mnist'];
+const examples = (await getCollection('examples'))
+	.map((e) => ({ id: e.id, ...e.data }))
+	.filter((e) => e.kind !== 'workshop')
+	.sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
+
+const stageEntries = await getCollection('pipelineStages');
+const stages = Object.fromEntries(stageEntries.map((s) => [s.id, s.data]));
+const MAIN = ['download', 'load', 'annotate', 'train', 'predict', 'post-process'];
+const BRANCH = ['spot-text'];
+const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+const FORMATS = { interactive: 'Interactive', notebook: 'Notebook' } as const;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+// topics, most used first
+const counts = new Map<string, number>();
+examples.forEach((e) => e.keywords.forEach((k) => counts.set(k, (counts.get(k) ?? 0) + 1)));
+const topics = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
+
+const contribute = href('community-and-contributions/contribution-guide/getting-started-with-contributions/write-tutorial-or-worked-example/');
+const events = href('community-and-contributions/workshop-materials/');
+type Ex = (typeof examples)[number];
+---
+
+<example-explorer class="not-content">
+	<div class="filters" role="search" aria-label="Filter examples">
+		<div class="group" role="group" aria-labelledby="f-step">
+			<span class="label" id="f-step">Pipeline step</span>
+			<div class="chips">
+				{MAIN.map((s, i) => (
+					<>
+						{i > 0 && <span class="sep" aria-hidden="true">›</span>}
+						<button type="button" data-group="step" data-value={s} aria-pressed="false">{stages[s]?.title ?? s}</button>
+					</>
+				))}
+				<span class="or">or</span>
+				{BRANCH.map((s) => (
+					<button type="button" data-group="step" data-value={s} aria-pressed="false">{stages[s]?.title ?? s}</button>
+				))}
+			</div>
+		</div>
+		<div class="group" role="group" aria-labelledby="f-level">
+			<span class="label" id="f-level">Level</span>
+			<div class="chips">
+				{LEVELS.map((l) => <button type="button" data-group="level" data-value={l} aria-pressed="false">{cap(l)}</button>)}
+			</div>
+		</div>
+		<div class="group" role="group" aria-labelledby="f-format">
+			<span class="label" id="f-format">Format</span>
+			<div class="chips">
+				{Object.entries(FORMATS).map(([v, l]) => <button type="button" data-group="format" data-value={v} aria-pressed="false">{l}</button>)}
+			</div>
+		</div>
+		<div class="group" role="group" aria-labelledby="f-topic">
+			<span class="label" id="f-topic">Topic</span>
+			<div class="chips">
+				{topics.map((t) => <button type="button" data-group="topic" data-value={t} aria-pressed="false">{t}</button>)}
+			</div>
+		</div>
+		<p class="status" aria-live="polite">
+			<span class="count"></span>
+			<button type="button" class="clear" hidden>Clear filters</button>
+		</p>
+	</div>
+
+	{/* ---------- default view: organised by the pipeline ---------- */}
+	<div class="overview">
+		<section>
+			<h2 id="whole-pipeline">Whole pipeline</h2>
+			<p class="lead">Start to finish: from getting the maps to labelled patches or text.</p>
+			<ul class="grid">{examples.filter((e) => e.scope === 'pipeline').map((e) => <Card e={e} />)}</ul>
+		</section>
+
+		<section>
+			<h2 id="by-step">By step</h2>
+			<p class="lead">Examples that focus on one part of the pipeline. Each step links to its guide.</p>
+			<ol class="by-step">
+				{[...MAIN, ...BRANCH].map((id, i) => {
+					const here = examples.filter((e) => e.scope === 'step' && e.stages.includes(id));
+					return (
+						<li class:list={['step', { empty: !here.length }]}>
+							<div class="step-head">
+								<span class="n">{i + 1}</span>
+								<span class="step-title">{stages[id]?.title ?? id}</span>
+								{stages[id]?.guide && <a class="guide" href={href(stages[id].guide!)}>Guide</a>}
+							</div>
+							<div class="step-examples">
+								{here.length ? (
+									here.map((e) => (
+										<a class="item" href={exampleHref(e)}>
+											<span class:list={['kind', e.kind]}>{FORMATS[e.kind as 'interactive' | 'notebook']}</span>
+											<span class="item-title">{e.title}</span>
+											<span class="item-summary">{e.summary}</span>
+										</a>
+									))
+								) : (
+									<p class="gap">No example yet. <a href={contribute}>Write one?</a></p>
+								)}
+							</div>
+						</li>
+					);
+				})}
+			</ol>
+		</section>
+
+		<section>
+			<h2 id="beyond-the-pipeline">Beyond the pipeline</h2>
+			<p class="lead">MapReader used outside the usual "maps in, labelled patches out" pattern.</p>
+			<ul class="grid">{examples.filter((e) => e.scope === 'beyond').map((e) => <Card e={e} />)}</ul>
+		</section>
+
+		<p class="workshops">Looking for slides and notebooks from past workshops? See <a href={events}>workshop materials</a>.</p>
+	</div>
+
+	{/* ---------- filtered view: every example as a card ---------- */}
+	<div class="results" hidden>
+		<ul class="grid">
+			{examples.map((e) => (
+				<Card
+					e={e}
+					data={{
+						step: e.stages.join('|'),
+						level: e.level ?? '',
+						format: e.kind,
+						topic: e.keywords.join('|'),
+					}}
+				/>
+			))}
+		</ul>
+		<p class="none" hidden>No examples match these filters yet. <a href={contribute}>Write one?</a></p>
+	</div>
+</example-explorer>
+
+<script>
+	class ExampleExplorer extends HTMLElement {
+		connectedCallback() {
+			const buttons = [...this.querySelectorAll<HTMLButtonElement>('button[data-group]')];
+			const overview = this.querySelector<HTMLElement>('.overview')!;
+			const results = this.querySelector<HTMLElement>('.results')!;
+			const cards = [...results.querySelectorAll<HTMLElement>('.card')];
+			const none = results.querySelector<HTMLElement>('.none')!;
+			const count = this.querySelector<HTMLElement>('.count')!;
+			const clear = this.querySelector<HTMLButtonElement>('.clear')!;
+			const groups = ['step', 'level', 'format', 'topic'];
+
+			// start from the URL, e.g. ?step=train,predict&level=beginner
+			const params = new URLSearchParams(location.search);
+			for (const b of buttons) {
+				const wanted = params.get(b.dataset.group!)?.split(',') ?? [];
+				b.setAttribute('aria-pressed', String(wanted.includes(b.dataset.value!)));
+			}
+
+			const update = () => {
+				const active: Record<string, string[]> = {};
+				for (const g of groups) {
+					const on = buttons.filter((b) => b.dataset.group === g && b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.value!);
+					if (on.length) active[g] = on;
+				}
+				const filtering = Object.keys(active).length > 0;
+				overview.hidden = filtering;
+				results.hidden = !filtering;
+				clear.hidden = !filtering;
+
+				let shown = 0;
+				for (const c of cards) {
+					// AND across groups, OR within a group
+					const match = Object.entries(active).every(([g, vals]) => {
+						const have = (c.dataset[g] ?? '').split('|');
+						return vals.some((v) => have.includes(v));
+					});
+					c.hidden = !match;
+					if (match) shown++;
+				}
+				none.hidden = shown > 0;
+				count.textContent = filtering ? `${shown} of ${cards.length} examples` : `${cards.length} examples, organised by the pipeline`;
+
+				const q = new URLSearchParams();
+				for (const [g, vals] of Object.entries(active)) q.set(g, vals.join(','));
+				const qs = q.toString().replaceAll('%2C', ',');
+				history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+			};
+
+			buttons.forEach((b) =>
+				b.addEventListener('click', () => {
+					b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+					update();
+				})
+			);
+			clear.addEventListener('click', () => {
+				buttons.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+				update();
+			});
+			update();
+		}
+	}
+	customElements.define('example-explorer', ExampleExplorer);
+</script>
+
+<style>
+	/* ---------- filters ---------- */
+	.filters {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 1rem 1.1rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.6rem;
+		background: var(--sl-color-gray-7, var(--sl-color-gray-6));
+	}
+	.group {
+		display: grid;
+		grid-template-columns: 7.5rem 1fr;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+	.label {
+		font-size: var(--sl-text-xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--sl-color-gray-3);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 0.3rem;
+	}
+	@media (max-width: 40rem) {
+		.group {
+			grid-template-columns: 1fr;
+			gap: 0.3rem;
+		}
+	}
+	.sep,
+	.or {
+		color: var(--sl-color-gray-4);
+		font-size: var(--sl-text-sm);
+	}
+	.or {
+		margin-inline: 0.4rem;
+		font-style: italic;
+	}
+	button[data-group] {
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		padding: 0.15rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-5);
+		background: var(--sl-color-bg);
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	button[data-group]:hover {
+		border-color: var(--sl-color-accent);
+	}
+	button[aria-pressed='true'] {
+		background: var(--sl-color-accent);
+		border-color: var(--sl-color-accent);
+		color: var(--sl-color-black);
+	}
+	:global([data-theme='light']) button[aria-pressed='true'] {
+		color: var(--sl-color-white-high, #fff);
+		color: white;
+	}
+	.status {
+		margin: 0;
+		display: flex;
+		gap: 1rem;
+		align-items: baseline;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+	.clear {
+		font: inherit;
+		background: none;
+		border: 0;
+		padding: 0;
+		color: var(--sl-color-accent);
+		cursor: pointer;
+		text-decoration: underline;
+	}
+	[hidden] {
+		display: none !important;
+	}
+
+	/* ---------- sections ---------- */
+	section {
+		margin-top: 2.25rem;
+	}
+	h2 {
+		margin: 0 0 0.25rem;
+		font-size: var(--sl-text-h2);
+		color: var(--sl-color-white);
+	}
+	.lead {
+		margin: 0 0 1rem;
+		color: var(--sl-color-gray-3);
+	}
+	.results {
+		margin-top: 1.5rem;
+	}
+	.workshops,
+	.none {
+		margin-top: 2rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	/* ---------- cards ---------- */
+	.grid {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+		gap: 1rem;
+	}
+
+	/* ---------- by step ---------- */
+	.by-step {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.step {
+		display: grid;
+		grid-template-columns: 11rem 1fr;
+		gap: 1rem;
+		padding: 0.75rem 0;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+	}
+	@media (max-width: 40rem) {
+		.step {
+			grid-template-columns: 1fr;
+			gap: 0.4rem;
+		}
+	}
+	.step-head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.n {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		min-width: 1ch;
+	}
+	.step-title {
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.step.empty .step-title {
+		color: var(--sl-color-gray-3);
+	}
+	.guide {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		width: 100%;
+		padding-left: calc(1ch + 0.5rem);
+	}
+	.guide::after {
+		content: ' →';
+	}
+	.guide:hover {
+		color: var(--sl-color-accent);
+	}
+	.step-examples {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.item {
+		display: grid;
+		grid-template-columns: 6.5rem 1fr;
+		column-gap: 0.6rem;
+		text-decoration: none;
+		color: inherit;
+		padding: 0.15rem 0.5rem;
+		margin-inline: -0.5rem;
+		border-radius: 0.35rem;
+	}
+	.item:hover {
+		background: var(--sl-color-gray-6);
+	}
+	.item .kind {
+		grid-row: span 2;
+		padding-top: 0.2rem;
+	}
+	.item-title {
+		font-weight: 500;
+		color: var(--sl-color-white);
+	}
+	.item:hover .item-title {
+		color: var(--sl-color-accent);
+	}
+	.item-summary {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+	.gap {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-4);
+		font-style: italic;
+	}
+	.kind {
+		font-size: var(--sl-text-2xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--sl-color-gray-3);
+	}
+	.kind.interactive {
+		color: var(--sl-color-accent);
+	}
+</style>

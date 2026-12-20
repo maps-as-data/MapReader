@@ -1,0 +1,33 @@
+---
+// Starlight's built-in icon set has no map, so a few custom icons live here.
+// Any other name falls through to Starlight's <Icon>.
+import { Icon } from '@astrojs/starlight/components';
+
+interface Props {
+	name: string;
+	size?: string;
+	class?: string;
+}
+const { name, size = '1em', class: className } = Astro.props;
+
+const custom: Record<string, string> = {
+	// folded map (three panels), drawn on a 24px grid like Starlight's icons
+	map: '<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M9 4v13.5M15 6.5V20" fill="none" stroke="currentColor" stroke-width="1.75"/>',
+};
+---
+
+{
+	custom[name] ? (
+		<svg
+			class={className}
+			aria-hidden="true"
+			width="16"
+			height="16"
+			viewBox="0 0 24 24"
+			style={`--sl-icon-size: ${size}; width: var(--sl-icon-size); height: var(--sl-icon-size); flex-shrink: 0;`}
+			set:html={custom[name]}
+		/>
+	) : (
+		<Icon name={name as any} size={size} class={className} />
+	)
+}

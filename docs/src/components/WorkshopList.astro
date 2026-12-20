@@ -1,0 +1,28 @@
+---
+/** Workshop materials (kind: workshop in src/data/examples.yaml), newest first. */
+import { getCollection } from 'astro:content';
+const workshops = (await getCollection('examples'))
+	.map((e) => e.data)
+	.filter((e) => e.kind === 'workshop')
+	.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+---
+
+<ul>
+	{
+		workshops.map((w) => (
+			<li>
+				<a href={w.link}>{w.title}</a> <span class="date">{w.date}</span>
+				<br />
+				<span class="summary">{w.summary}</span>
+			</li>
+		))
+	}
+</ul>
+
+<style>
+	.date,
+	.summary {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+</style>
