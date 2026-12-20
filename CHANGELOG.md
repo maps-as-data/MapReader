@@ -17,6 +17,11 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- Fix the container image build, which failed on a missing `text-requirements.txt` ([#625](https://github.com/maps-as-data/MapReader/pull/625))
+
+### Changed
+
+- Rework the container image as a multi-stage, non-root build that installs MapReader from source with a selectable CPU/CUDA PyTorch ([#625](https://github.com/maps-as-data/MapReader/pull/625))
 
 ### Added
 
