@@ -17,6 +17,7 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
 
 ### Added
 
