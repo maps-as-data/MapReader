@@ -1,0 +1,11 @@
+# Allowlist: send only what container/Dockerfile needs to the build context.
+*
+!setup.py
+!setup.cfg
+!versioneer.py
+!README.md
+!text-requirements.txt
+!mapreader/
+**/__pycache__
+**/*.py[cod]
+**/.ipynb_checkpoints
