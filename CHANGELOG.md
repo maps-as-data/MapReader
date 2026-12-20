@@ -14,9 +14,14 @@ The following table shows which versions of MapReader are compatible with which 
 ## Pre-release
 _Add new changes here_
 
+### Changed
+
+- Support `transformers` 5 (the `dev` extra now installs `transformers>=5.3.0` on Python 3.10+)
+
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- `ClassifierContainer` now sets `input_size` and the label names when loading a Hugging Face model with `huggingface=True`
 
 ### Added
 
