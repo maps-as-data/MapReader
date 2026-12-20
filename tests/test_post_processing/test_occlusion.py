@@ -26,12 +26,10 @@ def patch_df(sample_dir):
     return eval_dataframe(df)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def model():
-    return timm.create_model(
-        "hf_hub:Livingwithmachines/mr_resnest101e_finetuned_OS_6inch_2nd_ed",
-        pretrained=True,
-    )
+    # small untrained model with one output per label in the sample patch_df
+    return timm.create_model("resnet18", pretrained=False, num_classes=4)
 
 
 def test_init_dataframe(patch_df, model):

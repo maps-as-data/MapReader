@@ -69,20 +69,27 @@ def test_init_models_string(inputs, infer_inputs):
     ]:
         model, model_type = model2test
         classifier = ClassifierContainer(
-            model, labels_map=annots.labels_map, dataloaders=dataloaders
+            model, labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
         )
         assert isinstance(classifier.model, model_type)
         assert all(k in classifier.dataloaders.keys() for k in ["train", "test", "val"])
-        classifier = ClassifierContainer(model, labels_map=annots.labels_map)
+        del classifier
+        classifier = ClassifierContainer(
+            model, labels_map=annots.labels_map, weights=None
+        )
         assert isinstance(classifier.model, model_type)
         assert classifier.dataloaders == {}
+        del classifier
 
 
 def test_init_models_string_errors(inputs):
     annots, dataloaders = inputs
     with pytest.raises(NotImplementedError, match="Invalid model name"):
         ClassifierContainer(
-            "resnext101_32x8d", labels_map=annots.labels_map, dataloaders=dataloaders
+            "resnext101_32x8d",
+            labels_map=annots.labels_map,
+            dataloaders=dataloaders,
+            weights=None,
         )
 
 
@@ -128,8 +135,12 @@ def test_init_resnet18_pickle(inputs, sample_dir):
 @pytest.mark.dependency(name="hf_models", scope="session")
 def test_init_resnet18_hf(inputs):
     annots, dataloaders = inputs
-    AutoImageProcessor.from_pretrained("microsoft/resnet-18")
-    my_model = AutoModelForImageClassification.from_pretrained("microsoft/resnet-18")
+    AutoImageProcessor.from_pretrained(
+        "hf-internal-testing/tiny-random-ResNetForImageClassification"
+    )
+    my_model = AutoModelForImageClassification.from_pretrained(
+        "hf-internal-testing/tiny-random-ResNetForImageClassification"
+    )
     model_type = transformers.models.resnet.ResNetForImageClassification
     assert isinstance(my_model, model_type)  # sanity check
     classifier = ClassifierContainer(
@@ -148,7 +159,7 @@ def test_init_resnet18_hf(inputs):
 def test_init_resnet18_timm(inputs):
     annots, dataloaders = inputs
     my_model = timm.create_model(
-        "resnet18", pretrained=True, num_classes=len(annots.labels_map)
+        "resnet18", pretrained=False, num_classes=len(annots.labels_map)
     )
     assert isinstance(my_model, timm.models.ResNet)  # sanity check
     classifier = ClassifierContainer(
@@ -375,19 +386,20 @@ def test_infer_models_by_string(inputs, infer_inputs):
         "inception_v3",
     ]:
         classifier = ClassifierContainer(
-            model, labels_map=annots.labels_map, dataloaders=dataloaders
+            model, labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
         )
         classifier.add_loss_fn()
         classifier.initialize_optimizer()
         classifier.initialize_scheduler()
         classifier.load_dataset(infer_inputs, set_name="infer")
         classifier.inference("infer")
+        del classifier
 
 
 def test_infer_to_iiif_annotations(inputs, infer_inputs, tmp_path):
     annots, dataloaders = inputs
     classifier = ClassifierContainer(
-        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders
+        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
     )
     classifier.add_loss_fn()
     classifier.initialize_optimizer()
@@ -422,7 +434,7 @@ def test_infer_to_iiif_annotations(inputs, infer_inputs, tmp_path):
 def test_infer_to_iiif_annotations_missing_column_error(inputs, infer_inputs, tmp_path):
     annots, dataloaders = inputs
     classifier = ClassifierContainer(
-        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders
+        "resnet18", labels_map=annots.labels_map, dataloaders=dataloaders, weights=None
     )
     classifier.add_loss_fn()
     classifier.initialize_optimizer()
@@ -438,8 +450,12 @@ def test_infer_to_iiif_annotations_missing_column_error(inputs, infer_inputs, tm
 @pytest.mark.dependency(depends=["hf_models"], scope="session")
 def test_infer_hf_models(inputs, infer_inputs):
     annots, dataloaders = inputs
-    AutoImageProcessor.from_pretrained("microsoft/resnet-18")
-    my_model = AutoModelForImageClassification.from_pretrained("microsoft/resnet-18")
+    AutoImageProcessor.from_pretrained(
+        "hf-internal-testing/tiny-random-ResNetForImageClassification"
+    )
+    my_model = AutoModelForImageClassification.from_pretrained(
+        "hf-internal-testing/tiny-random-ResNetForImageClassification"
+    )
     classifier = ClassifierContainer(
         my_model, labels_map=annots.labels_map, dataloaders=dataloaders
     )
@@ -450,6 +466,8 @@ def test_infer_hf_models(inputs, infer_inputs):
     classifier.inference("infer")
 
 
+# downloads ~1.3 GB of pretrained weights, so only runs with the network tests
+@pytest.mark.network
 @pytest.mark.dependency(depends=["timm_models"], scope="session")
 def test_infer_timm_models(inputs, infer_inputs):
     annots, dataloaders = inputs

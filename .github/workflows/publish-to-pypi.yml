@@ -10,6 +10,9 @@ on:
       - v*
 
 
+permissions:
+  contents: read
+
 jobs:
   build-and-publish:
     name: Publish Tagged Python 🐍 distributions 📦 to PyPI

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from mapreader import (
     AnnotationsLoader,
@@ -12,6 +14,8 @@ from mapreader import (
     load_patches,
     loader,
 )
+from mapreader.download.data_structures import GridIndex
+from mapreader.download.tile_loading import TileDownloader
 
 
 @pytest.fixture
@@ -19,7 +23,31 @@ def sample_dir():
     return Path(__file__).resolve().parent / "sample_files"
 
 
-def test_pipeline(tmp_path, sample_dir):
+@pytest.fixture
+def mock_download_tiles(monkeypatch):
+    # write plain tiles instead of downloading them, so that the rest of the pipeline
+    # (merging, patchifying, training and inference) runs without network access
+    def mock_download_tiles(self, grid_bb, *args, **kwargs):
+        os.makedirs(self.temp_folder, exist_ok=True)
+        for x in grid_bb.x_range:
+            for y in grid_bb.y_range:
+                color = ((x * 37) % 256, (y * 59) % 256, 128)
+                tile = Image.new("RGB", (256, 256), color)
+                tile.save(self.generate_tile_name(GridIndex(x, y, grid_bb.z)))
+
+    monkeypatch.setattr(TileDownloader, "download_tiles", mock_download_tiles)
+
+
+def test_pipeline(tmp_path, sample_dir, mock_download_tiles):
+    run_pipeline(tmp_path, sample_dir)
+
+
+@pytest.mark.network
+def test_pipeline_download(tmp_path, sample_dir):
+    run_pipeline(tmp_path, sample_dir)
+
+
+def run_pipeline(tmp_path, sample_dir):
     # Download
     print(f"{sample_dir}/test_json.json")
     my_ts = SheetDownloader(

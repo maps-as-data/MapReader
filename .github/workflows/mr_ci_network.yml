@@ -1,0 +1,35 @@
+---
+name: Units Tests - Network
+
+# Tests marked ``network`` need internet access (real map tile downloads, large
+# pretrained models), so they don't run with the unit tests on every pull request.
+on:
+  # Run weekly, to catch changes outside MapReader (e.g. tile servers or models)
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+
+  network-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.12
+
+      - name: Update pip
+        run: |
+          python -m ensurepip
+          python -m pip install --upgrade pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install ".[dev]"
+
+      - name: Test with pytest
+        run: |
+          python -m pytest ./tests --ignore=tests/test_text_spotting/ -m network
