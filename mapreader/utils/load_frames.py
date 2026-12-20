@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import pathlib
 import re
 from ast import literal_eval
@@ -7,6 +8,8 @@ from ast import literal_eval
 import geopandas as gpd
 import pandas as pd
 from shapely import Geometry, from_wkt
+
+logger = logging.getLogger(__name__)
 
 
 def eval_dataframe(df: pd.DataFrame | gpd.GeoDataFrame):
@@ -38,7 +41,7 @@ def load_from_csv(
     check_exists(fpath)
     df = pd.read_csv(fpath, index_col=index_col, **kwargs)
     if "polygon" in df.columns:
-        print("[INFO] Renaming 'polygon' to 'geometry'.")
+        logger.info("Renaming 'polygon' to 'geometry'.")
         df = df.rename(columns={"polygon": "geometry"})
     df = eval_dataframe(df)
     df = get_geodataframe(df)
@@ -69,7 +72,7 @@ def load_from_excel(
     check_exists(fpath)
     df = pd.read_excel(fpath, index_col=index_col, **kwargs)
     if "polygon" in df.columns:
-        print("[INFO] Renaming 'polygon' to 'geometry'.")
+        logger.info("Renaming 'polygon' to 'geometry'.")
         df = df.rename(columns={"polygon": "geometry"})
     df = eval_dataframe(df)
     df = get_geodataframe(df)
@@ -119,7 +122,7 @@ def get_geodataframe(df: pd.DataFrame):
                 raise ValueError("[ERROR] Multiple CRS found in the dataframe.")
             crs = df["crs"].unique()[0]
         else:
-            print("[WARNING] No CRS found for patch images. Setting CRS to EPSG:4326.")
+            logger.warning("No CRS found for patch images. Setting CRS to EPSG:4326.")
             crs = "EPSG:4326"
         return gpd.GeoDataFrame(df, crs=crs, geometry="geometry")
     return df

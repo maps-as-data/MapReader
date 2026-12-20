@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
 import pathlib
 
@@ -22,6 +23,8 @@ from rasterio import transform
 from rasterio.plot import reshape_as_raster
 from shapely import Polygon
 from tqdm.auto import tqdm
+
+logger = logging.getLogger(__name__)
 
 
 class IIIFDownloader:
@@ -151,9 +154,7 @@ class IIIFDownloader:
         metadata_cols = ["name", "id", "iiif_uri", "iiif_image_id"]
         for annot in tqdm(iiif_obj.collect_annotations()):
             if not isinstance(annot, GeoreferenceAnnotation3):
-                print(
-                    f"[WARNING] Skipping annotation '{annot.id}' as it is not a georeference annotation."
-                )
+                logger.warning(f"Skipping annotation '{annot.id}' as it is not a georeference annotation.")
                 continue
 
             # Check we are working with first order polynomial transformation (i.e. affine)
@@ -175,7 +176,7 @@ class IIIFDownloader:
             if not os.path.exists(path_save):
                 os.makedirs(path_save, exist_ok=True)
             if os.path.exists(f"{path_save}/{fname}.tif"):
-                print(f"[INFO] '{fname}' already exists. Skipping download.")
+                logger.info(f"'{fname}' already exists. Skipping download.")
                 continue
 
             # Download image
@@ -355,7 +356,7 @@ class IIIFDownloader:
             if not os.path.exists(path_save):
                 os.makedirs(path_save, exist_ok=True)
             if os.path.exists(f"{path_save}/{fname}.png"):
-                print(f"[INFO] '{fname}' already exists. Skipping download.")
+                logger.info(f"'{fname}' already exists. Skipping download.")
                 continue
 
             metadata_dict = {

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 import os
 import random
 import socket
@@ -28,6 +29,8 @@ from torchvision import models
 from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
 
 from .datasets import PatchDataset
+
+logger = logging.getLogger(__name__)
 
 
 class ClassifierContainer:
@@ -120,16 +123,14 @@ class ClassifierContainer:
             self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
         else:
             self.device = device
-        print(f"[INFO] Device is set to {self.device}")
+        logger.info(f"Device is set to {self.device}")
 
         # check if loading an pre-existing object
         if load_path:
             if model:
-                print("[WARNING] Ignoring ``model`` as ``load_path`` is specified.")
+                logger.warning("Ignoring ``model`` as ``load_path`` is specified.")
             if labels_map:
-                print(
-                    "[WARNING] Ignoring ``labels_map`` as ``load_path`` is specified."
-                )
+                logger.warning("Ignoring ``labels_map`` as ``load_path`` is specified.")
 
             # load object
             self.load(load_path=load_path, force_device=force_device)
@@ -148,7 +149,7 @@ class ClassifierContainer:
             self.labels_map = labels_map
 
             # set up model and move to device
-            print("[INFO] Initializing model.")
+            logger.info("Initializing model.")
             if isinstance(model, nn.Module):
                 self.model = model.to(self.device)
                 self.input_size = input_size
@@ -164,7 +165,7 @@ class ClassifierContainer:
                         raise ImportError(
                             "Hugging Face models require the 'transformers' library: 'pip install transformers'."
                         )
-                    print(f"[INFO] Initializing Hugging Face model: {model}")
+                    logger.info(f"Initializing Hugging Face model: {model}")
                     num_labels = len(self.labels_map)
                     self.model = AutoModelForImageClassification.from_pretrained(
                         model, num_labels=num_labels, ignore_mismatched_sizes=True
@@ -204,7 +205,7 @@ class ClassifierContainer:
             self.dataloaders = dataloaders if dataloaders else {}
 
         for set_name, dataloader in self.dataloaders.items():
-            print(f'[INFO] Loaded "{set_name}" with {len(dataloader.dataset)} items.')
+            logger.info(f'Loaded "{set_name}" with {len(dataloader.dataset)} items.')
 
     def _initialize_model(
         self,
@@ -531,7 +532,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
                     '[ERROR] At present, if passing ``loss_fn`` as a string, the loss function can only be "cross entropy" or "ce" (cross-entropy), "bce" (binary cross-entropy) or "mse" (mean squared error).'
                 )
 
-            print(f'[INFO] Using "{loss_fn}" as loss function.')
+            logger.info(f'Using "{loss_fn}" as loss function.')
 
         elif not isinstance(loss_fn, nn.modules.loss._Loss):
             raise ValueError(
@@ -840,12 +841,12 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
                 print_info_batch_freq=print_info_batch_freq,
             )
         except KeyboardInterrupt:
-            print("[INFO] Exiting...")
+            logger.info("Exiting...")
             if os.path.isfile(self.tmp_save_filename):
-                print(f'[INFO] Loading "{self.tmp_save_filename}" as model.')
+                logger.info(f'Loading "{self.tmp_save_filename}" as model.')
                 self.load(self.tmp_save_filename, remove_after_load=remove_after_load)
             else:
-                print("[INFO] No checkpoint file found - model has not been updated.")
+                logger.info("No checkpoint file found - model has not been updated.")
 
     def train_core(
         self,
@@ -909,7 +910,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
 
         if phases is None:
             phases = ["train", "val"]
-        print(f"[INFO] Each step will pass: {phases}.")
+        logger.info(f"Each step will pass: {phases}.")
 
         for phase in phases:
             if phase not in self.dataloaders.keys():
@@ -941,10 +942,8 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
 
                 tboard_writer = SummaryWriter(tensorboard_path)
             except ImportError:
-                print(
-                    "[WARNING] Could not import ``SummaryWriter`` from torch.utils.tensorboard"  # noqa
-                )
-                print("[WARNING] Continuing without tensorboard.")
+                logger.warning("Could not import ``SummaryWriter`` from torch.utils.tensorboard")
+                logger.warning("Continuing without tensorboard.")
                 tensorboard_path = None
 
         start_epoch = self.last_epoch + 1
@@ -1133,7 +1132,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         ]
 
         time_elapsed = time.time() - since
-        print(f"[INFO] Total time: {time_elapsed // 60:.0f}m {time_elapsed % 60:.0f}s")
+        logger.info(f"Total time: {time_elapsed // 60:.0f}m {time_elapsed % 60:.0f}s")
 
         # load best model weights
         self.model.load_state_dict(best_model_wts)
@@ -1148,10 +1147,10 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
                 with open(os.path.join(save_model_dir, "info.txt"), "a+") as fio:
                     fio.writelines(f"{save_filename},{self.best_loss:.5f}\n")
 
-                print(
-                    f"[INFO] Model at epoch {self.best_epoch} has least valid loss ({self.best_loss:.4f}) so will be saved.\n\
-[INFO] Path: {save_model_path}"
+                logger.info(
+                    f"Model at epoch {self.best_epoch} has least valid loss ({self.best_loss:.4f}) so will be saved."
                 )
+                logger.info(f"Path: {save_model_path}")
 
     @staticmethod
     def _get_logits(out):
@@ -1684,7 +1683,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         if save_path is None:
             save_path = f"{set_name}_predictions_patch_df.csv"
         patch_df.to_csv(save_path, sep=delimiter)
-        print(f"[INFO] Saved predictions to {save_path}.")
+        logger.info(f"Saved predictions to {save_path}.")
 
     def to_iiif_annotations(
         self,
@@ -1773,7 +1772,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
             The number of worker threads to use for loading data, by default 0.
         """
         if sampler and shuffle:
-            print("[INFO] ``sampler`` is defined so train dataset will be unshuffled.")
+            logger.info("``sampler`` is defined so train dataset will be unshuffled.")
 
         dataloader = DataLoader(
             dataset,
@@ -1822,7 +1821,7 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         if not os.path.isfile(load_path):
             raise FileNotFoundError(f'[ERROR] "{load_path}" cannot be found.')
 
-        print(f'[INFO] Loading "{load_path}".')
+        logger.info(f'Loading "{load_path}".')
 
         with open(load_path, "rb") as myfile:
             # objPickle = pickle.load(myfile)

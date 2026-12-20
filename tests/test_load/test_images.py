@@ -175,7 +175,7 @@ def test_init_geotiff(sample_dir):
     assert geotiffs.georeferenced
 
 
-def test_init_parent_path(sample_dir, image_id, capfd):
+def test_init_parent_path(sample_dir, image_id, caplog):
     maps = MapImages(
         f"{sample_dir}/{image_id}",
         tree_level="patch",
@@ -186,9 +186,8 @@ def test_init_parent_path(sample_dir, image_id, capfd):
 
     # without passing tree level should get warning
     maps = MapImages(f"{sample_dir}/{image_id}", parent_path=f"{sample_dir}/{image_id}")
-    out, _ = capfd.readouterr()
     assert (
-        "[WARNING] Ignoring `parent_path` as `tree_level`  is set to 'parent'." in out
+        "Ignoring `parent_path` as `tree_level`  is set to 'parent'." in caplog.messages
     )
     assert len(maps.list_parents()) == 1
     assert len(maps.list_patches()) == 0
@@ -871,7 +870,7 @@ def test_save_patches_as_geotiffs_grayscale(sample_dir, tmp_path):
     assert os.path.isfile(maps.patches[patch_id]["geotiff_path"])
 
 
-def test_save_to_geojson(init_maps, tmp_path, capfd):
+def test_save_to_geojson(init_maps, tmp_path, caplog):
     maps, _, _ = init_maps
     maps.save_patches_to_geojson(geojson_fname=f"{tmp_path}/patches.geojson")
     assert os.path.exists(f"{tmp_path}/patches.geojson")
@@ -881,8 +880,10 @@ def test_save_to_geojson(init_maps, tmp_path, capfd):
     assert isinstance(geo_df["geometry"][0], Polygon)
 
     maps.save_patches_to_geojson(geojson_fname=f"{tmp_path}/patches.geojson")
-    out, _ = capfd.readouterr()
-    assert "[WARNING] File already exists" in out
+    assert any(
+        r.levelname == "WARNING" and "File already exists" in r.getMessage()
+        for r in caplog.records
+    )
 
 
 def test_save_to_geojson_error(sample_dir, image_id, tmp_path, capfd):

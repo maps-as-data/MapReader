@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -20,6 +21,8 @@ from mapreader.utils.load_frames import load_from_geojson
 from .downloader_utils import get_grid_bb_from_polygon, get_polygon_from_grid_bb
 from .tile_loading import DEFAULT_TEMP_FOLDER, TileDownloader
 from .tile_merging import TileMerger
+
+logger = logging.getLogger(__name__)
 
 
 class SheetDownloader:
@@ -144,9 +147,7 @@ class SheetDownloader:
                 raise ValueError(
                     "[ERROR] No publication dates found. Please check your `date_col`"
                 )
-            print(
-                f'[INFO] {self.metadata["published_date"].isna().sum()} maps are missing publication dates.'
-            )
+            logger.info(f'{self.metadata["published_date"].isna().sum()} maps are missing publication dates.')
 
     @staticmethod
     def _extract_date_from_wfs_title(x):
@@ -156,7 +157,7 @@ class SheetDownloader:
         elif len(date) == 1:  # single date found
             return int(date[0])
         elif len(date) > 1:  # multiple dates found
-            print("[WARNING] Multiple published dates detected. Using last date.")
+            logger.warning("Multiple published dates detected. Using last date.")
             return int(date[-1])
 
     @staticmethod
@@ -455,7 +456,7 @@ class SheetDownloader:
         """
 
         if len(self.found_queries) == 0:
-            print("[INFO] No query results found/saved.")
+            logger.info("No query results found/saved.")
         else:
             divider = 14 * "="
             print(f"{divider}\nQuery results:\n{divider}")
@@ -570,9 +571,9 @@ class SheetDownloader:
         )
 
         if success:
-            print(f'[INFO] Downloaded "{img_path}"')
+            logger.info(f'Downloaded "{img_path}"')
         else:
-            print("[WARNING] Download unsuccessful.")
+            logger.warning("Download unsuccessful.")
 
         # Try to remove the temporary folder
         try:
@@ -739,15 +740,15 @@ class SheetDownloader:
             total_size_mb = no_tiles * size_mb
 
             if total_size_mb > 100:
-                print(f"[WARNING] Estimated total size: {total_size_mb * 1e-3:.2f}GB.")
+                logger.warning(f"Estimated total size: {total_size_mb * 1e-3:.2f}GB.")
                 if not force:
                     raise Warning(
                         f"[WARNING] This will download approximately {total_size_mb * 1e-3:.2f}GB of data. Please confirm download by setting ``force=True``."
                     )
             else:
-                print(f"[INFO] Estimated total size: {total_size_mb:.2f}MB.")
+                logger.info(f"Estimated total size: {total_size_mb:.2f}MB.")
         except urllib.error.URLError as e:
-            print(f"[WARNING] Unable to estimate download size. {e}")
+            logger.warning(f"Unable to estimate download size. {e}")
             if not force:
                 raise Warning(
                     "[WARNING] This could download a lot of data. Please confirm download by setting ``force=True``."
@@ -758,7 +759,7 @@ class SheetDownloader:
             if (
                 not overwrite and existing_id is not False
             ):  # if map already exists and overwrite is False then skip
-                print(f'[INFO] "{existing_id}" already exists. Skipping download.')
+                logger.info(f'"{existing_id}" already exists. Skipping download.')
                 continue
             img_path = self._download_map(
                 feature,
