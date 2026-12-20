@@ -18,7 +18,6 @@ _Add new changes here_
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 - Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
-- Keep text spotting `line`/`pixel_line`/`text` columns when only some predictions lack them, and allow missing lines when loading predictions and exploring search results ([#671](https://github.com/maps-as-data/MapReader/pull/671))
 
 ### Added
 
