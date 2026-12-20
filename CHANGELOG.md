@@ -25,11 +25,6 @@ _Add new changes here_
 - Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
 - Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
 
-### Removed
-
-- Remove the unused `mapreader/utils/slice_parallel.py` and `mapreader/utils/compute_and_save_stats.py` scripts, which called methods that no longer exist ([#660](https://github.com/maps-as-data/MapReader/issues/660))
-- `preprocess` and `preprocess_all` in `mapreader/process/process.py` now raise `NotImplementedError`. They relied on `distutils`, which was removed in Python 3.12, so importing the module failed there ([#660](https://github.com/maps-as-data/MapReader/issues/660))
-
 ## [v1.8.3](https://github.com/Living-with-machines/MapReader/releases/tag/v1.8.3) (2026-09-13)
 
 ### Fixed
