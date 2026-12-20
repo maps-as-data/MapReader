@@ -19,7 +19,7 @@ Used MapReader in your work? [Tell us](../../community-and-contributions/share-y
 
 ## Data and visualisations
 
-- Training and output data for the 2022 experiments: [Zenodo](https://doi.org/10.5281/zenodo.7147906).
+- Training and output data for the 2022 experiments: [Zenodo](https://doi.org/10.5281/zenodo.7147906). More on the [Data](../../reference/data/) page.
 - [MapReader railway and building dataset viewer](https://maps.nls.uk/projects/mapreader/), National Library of Scotland.
 - [MapReader output examples on Felt](https://felt.com/map/MapReader-Launch-Output-examples-9AqftKrvPTlWfwOGkdkCGkD?loc=54.157,-1.949,6.06z&share=1).
 

@@ -68,6 +68,16 @@ export const topics = [
 				],
 			},
 			{
+				label: 'Concepts',
+				items: [
+					page('Choosing a patch size', 'concepts/patch-size'),
+					page('Evaluating a model', 'concepts/evaluating-models'),
+					page('Hardware', 'concepts/hardware'),
+					page('Using it responsibly', 'concepts/responsible-use'),
+					page('Glossary', 'concepts/glossary'),
+				],
+			},
+			{
 				label: 'Help',
 				items: [
 					page('Troubleshooting', 'getting-started/troubleshooting-problems'),
@@ -90,6 +100,8 @@ export const topics = [
 		link: '/api/mapreader/',
 		items: [
 			{ label: 'API', items: [{ autogenerate: { directory: 'api', collapsed: true } }] },
+			page('Models', 'reference/models'),
+			page('Data', 'reference/data'),
 			page('Changelog', 'reference/changelog'),
 		],
 	},
@@ -98,10 +110,17 @@ export const topics = [
 		icon: 'heart',
 		link: '/community-and-contributions/joining-the-community/',
 		items: [
+			{
+				label: 'About',
+				items: [
+					page('About MapReader', 'about'),
+					page('How to cite', 'about/cite'),
+					page('Research using MapReader', 'about/research-using-mapreader'),
+				],
+			},
 			page('Join the community', 'community-and-contributions/joining-the-community'),
 			page('Events', 'community-and-contributions/events'),
 			page('Workshop materials', 'community-and-contributions/workshop-materials'),
-			page('Research using MapReader', 'about/research-using-mapreader'),
 			page('Share your story', 'community-and-contributions/share-your-story'),
 			page('Code of conduct', 'community-and-contributions/code-of-conduct-and-inclusivity'),
 			{

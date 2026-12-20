@@ -119,7 +119,7 @@ analyzer = OcclusionAnalyzer(
 )
 ```
 
-If you have uploaded your model to an online repository (e.g. HuggingFace) and do not have the model.pth file, you can load the model and pass it in as a torch.nn.Module object. e.g. for our [railspace and building model](https://huggingface.co/Livingwithmachines/mr_resnest101e_finetuned_OS_6inch_2nd_ed_railspace_and_building):
+If you have uploaded your model to an online repository (e.g. HuggingFace) and do not have the model.pth file, you can load the model and pass it in as a torch.nn.Module object. e.g. for our [railspace and building model](https://huggingface.co/Livingwithmachines/mr_resnest101e_finetuned_OS_6inch_2nd_ed_railspace_and_building) (see [Models](../../../reference/models/)):
 
 ``` python
 import timm
