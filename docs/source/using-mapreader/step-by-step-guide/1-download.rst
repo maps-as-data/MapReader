@@ -654,6 +654,8 @@ If you'd like to save your maps somewhere else, you can specify the ``path_save`
 
 .. note:: Since georeferencing was only introduced in IIIF Presentation API version 3, you should ensure that your manifest is compliant with version 3 of the IIIF Presentation API to use the ``save_georeferenced_maps`` method. Otherwise, you should use the ``save_maps`` method.
 
+.. tip:: To go from georeferenced IIIF maps to predictions saved as GeoJSON, see :ref:`GeoJSON_from_georeferenced_IIIF`.
+
 Save IIIF maps (non-georeferenced)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

@@ -148,6 +148,8 @@ e.g. to save your predictions on the "infer" dataset:
 
     my_classifier.save_predictions(set_name="infer")
 
+.. tip:: If your maps are georeferenced IIIF resources (e.g. from Allmaps), see :ref:`GeoJSON_from_georeferenced_IIIF` for how to save your predictions as GeoJSON.
+
 
 Saving to IIIF Web Annotations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
