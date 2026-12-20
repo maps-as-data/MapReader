@@ -3,4 +3,3 @@ DeepSolo @ git+https://github.com/maps-as-data/DeepSolo.git
 DPText-DETR @ git+https://github.com/maps-as-data/DPText-DETR.git
 MapTextPipeline @ git+https://github.com/maps-as-data/MapTextPipeline.git
 WordSpotter @ git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter
-timm<2.0.0  # imported by DPText-DETR and WordSpotter, which do not declare it
