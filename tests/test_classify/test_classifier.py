@@ -466,6 +466,8 @@ def test_infer_hf_models(inputs, infer_inputs):
     classifier.inference("infer")
 
 
+# downloads ~1.3 GB of pretrained weights, so only runs with the network tests
+@pytest.mark.network
 @pytest.mark.dependency(depends=["timm_models"], scope="session")
 def test_infer_timm_models(inputs, infer_inputs):
     annots, dataloaders = inputs
