@@ -23,6 +23,7 @@ _Add new changes here_
 - Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
 - Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
 - Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
+- Add support for second and third order polynomial and thin plate spline transformations when saving IIIF georeferenced maps ([#560](https://github.com/maps-as-data/MapReader/issues/560))
 
 ## [v1.8.3](https://github.com/Living-with-machines/MapReader/releases/tag/v1.8.3) (2026-09-13)
 

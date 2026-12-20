@@ -8,6 +8,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
+import rasterio.features
 import rasterio.mask
 import requests
 from bs4 import BeautifulSoup
@@ -19,18 +20,66 @@ from piffle.iiif_dataclasses.presentation3 import (
 from piffle.load_iiif import load_iiif_image, load_iiif_presentation
 from PIL import Image, ImageDraw
 from rasterio import transform
+from rasterio.crs import CRS
 from rasterio.plot import reshape_as_raster
+from rasterio.warp import Resampling, calculate_default_transform, reproject
 from shapely import Polygon
 from tqdm.auto import tqdm
+
+# Minimum number of GCPs needed for each polynomial order
+_MIN_GCPS_POLYNOMIAL = {1: 3, 2: 6, 3: 10}
+_MIN_GCPS_THIN_PLATE_SPLINE = 3
+
+
+def _get_warp_options(transformation: dict) -> tuple[dict | None, int]:
+    """Translate an allmaps transformation into GDAL warp options.
+
+    Parameters
+    ----------
+    transformation : dict
+        The ``transformation`` object from a georeference annotation body.
+
+    Returns
+    -------
+    tuple[dict | None, int]
+        The GDAL warp options (``None`` for a first order polynomial, which is
+        handled as an affine transform) and the minimum number of GCPs needed.
+
+    Raises
+    ------
+    ValueError
+        If the transformation type is not supported.
+    """
+    transformation_type = transformation.get("type")
+    options = transformation.get("options") or {}
+
+    if transformation_type == "polynomial":
+        order = options.get("order", 1)
+        if order not in _MIN_GCPS_POLYNOMIAL:
+            raise ValueError(
+                f"[ERROR] Polynomial transformations of order {order} are not supported. Only orders 1, 2 and 3 are supported."
+            )
+        if order == 1:
+            return None, _MIN_GCPS_POLYNOMIAL[1]
+        return {"MAX_GCP_ORDER": order}, _MIN_GCPS_POLYNOMIAL[order]
+
+    if transformation_type == "thinPlateSpline":
+        return {"SRC_METHOD": "GCP_TPS"}, _MIN_GCPS_THIN_PLATE_SPLINE
+
+    raise ValueError(
+        f"[ERROR] '{transformation_type}' transformations are not supported. Only polynomial (order 1, 2 or 3) and thinPlateSpline transformations are currently supported."
+    )
 
 
 class IIIFDownloader:
     def __init__(
         self,
-        iiif: str
-        | IIIFPresentation3
-        | IIIFPresentation2
-        | list[str | IIIFPresentation3 | IIIFPresentation2],
+        iiif: (
+            str
+            | IIIFPresentation3
+            | IIIFPresentation2
+            | list[str | IIIFPresentation3 | IIIFPresentation2]
+        ),
         iiif_versions: int | float | str | list[int | float | str] = "infer",
         iiif_uris: str | list[str] | None = None,
     ):
@@ -125,12 +174,16 @@ class IIIFDownloader:
 
         Notes
         -----
-        Only first order polynomial transformations are currently supported, see the [allmaps documentation](https://allmaps.org/) for more information on the transformation options.
+        Polynomial (order 1, 2 or 3) and thin plate spline transformations are supported, see the [allmaps documentation](https://allmaps.org/) for more information on the transformation options.
+        Helmert and projective transformations are not currently supported.
+
+        First order polynomial transformations are saved with an affine transform.
+        All other transformations are warped by GDAL using the annotation's ground control points, so results may differ slightly from those shown in allmaps.
 
         Raises
         ------
         ValueError
-            Only first order polynomial transformations are currently supported.
+            If the transformation type is not supported or there are too few ground control points for it.
         """
         if isinstance(iiif, str):
             iiif_obj = load_iiif_presentation(iiif, 3)
@@ -156,12 +209,13 @@ class IIIFDownloader:
                 )
                 continue
 
-            # Check we are working with first order polynomial transformation (i.e. affine)
-            if (annot.body["transformation"]["type"] != "polynomial") or (
-                annot.body["transformation"]["options"]["order"] != 1
-            ):
+            # Check the transformation is supported
+            warp_options, min_gcps = _get_warp_options(
+                annot.body.get("transformation", {"type": "polynomial"})
+            )
+            if len(annot.body["features"]) < min_gcps:
                 raise ValueError(
-                    "[ERROR] Only first order polynomial transformations are currently supported"
+                    f"[ERROR] Annotation '{annot.id}' has {len(annot.body['features'])} ground control points but at least {min_gcps} are needed for its transformation."
                 )
 
             # Get the IIIF Image id
@@ -193,15 +247,14 @@ class IIIFDownloader:
             # resource points are x, y (i.e col, row)
             # gcp points are lon, lat (i.e x, y)
 
-            # Create affine transform
-            affine = transform.from_gcps(
-                [
-                    transform.GroundControlPoint(
-                        resource_point[1], resource_point[0], gcp_point.x, gcp_point.y
-                    )
-                    for resource_point, gcp_point in zip(resource_points, gcp_points)
-                ]
-            )
+            # z must be set explicitly, otherwise rasterio passes z="None" to GDAL,
+            # which breaks GDAL's higher order polynomial and thin plate spline transformers
+            gcps = [
+                transform.GroundControlPoint(
+                    resource_point[1], resource_point[0], gcp_point.x, gcp_point.y, 0.0
+                )
+                for resource_point, gcp_point in zip(resource_points, gcp_points)
+            ]
 
             # Idenfity annotation bounds
             svg = BeautifulSoup(annot.target["selector"]["value"], "lxml").find("svg")
@@ -213,55 +266,15 @@ class IIIFDownloader:
                 ]
             )  # points are x, y (i.e col, row)
 
-            # Apply affine transform to annotation bounds
-            t = transform.AffineTransformer(affine)
-            x1, y1 = t.xy(*points[1][::-1])  # input as row, col (i.e y, x)
-            x0, y0 = t.xy(*points[0][::-1])
-            x2, y2 = t.xy(*points[2][::-1])
-            x3, y3 = t.xy(*points[3][::-1])
+            # (row, col, bands) to (bands, row, col)
+            image_array = reshape_as_raster(np.atleast_3d(np.asarray(image)))
 
-            # Save tiff
-            height, width, channels = image.height, image.width, len(image.getbands())
-
-            with rasterio.open(
-                f"{path_save}/{fname}.tif",
-                "w",
-                driver="GTiff",
-                height=height,
-                width=width,
-                count=channels,
-                transform=affine,
-                dtype="uint8",
-                nodata=0,
-                crs="WGS84",
-            ) as dst:
-                array = reshape_as_raster(
-                    image
-                )  # (row, col, bands) to (bands, row, col)
-                dst.write(array)
-
-            # Mask tiff to annotation bounds
-            tiff_image = rasterio.open(f"{path_save}/{fname}.tif")
-
-            polygon = Polygon([(x0, y0), (x1, y1), (x2, y2), (x3, y3)])
-            masked_image, out_transform = rasterio.mask.mask(
-                tiff_image, [polygon], crop=False
-            )
-            out_meta = tiff_image.meta.copy()
-
-            out_meta.update(
-                {
-                    "driver": "GTiff",
-                    "height": masked_image.shape[1],
-                    "width": masked_image.shape[2],
-                    "transform": out_transform,
-                }
-            )
-
-            with rasterio.open(
-                f"{path_save}/{fname}_masked.tif", "w", **out_meta
-            ) as dst:
-                dst.write(masked_image)
+            if warp_options is None:
+                self._save_affine_tiffs(image_array, gcps, points, path_save, fname)
+            else:
+                self._save_warped_tiffs(
+                    image_array, gcps, points, warp_options, path_save, fname
+                )
 
             metadata_dict = {
                 "name": f"{fname}_masked.tif",
@@ -284,6 +297,146 @@ class IIIFDownloader:
                 metadata_df = new_metadata_df
 
             metadata_df.to_csv(metadata_path)
+
+    @staticmethod
+    def _save_affine_tiffs(
+        image_array: np.ndarray,
+        gcps: list[transform.GroundControlPoint],
+        points: np.ndarray,
+        path_save: str | pathlib.Path,
+        fname: str,
+    ):
+        """Save a georeferenced tiff and a masked tiff using an affine transform
+        (i.e. a first order polynomial transformation).
+
+        Parameters
+        ----------
+        image_array : np.ndarray
+            The image as a (bands, row, col) array.
+        gcps : list[transform.GroundControlPoint]
+            The ground control points.
+        points : np.ndarray
+            The annotation bounds as (col, row) image coordinates.
+        path_save : str | pathlib.Path
+            Path to save the images.
+        fname : str
+            The file name (without extension).
+        """
+        affine = transform.from_gcps(gcps)
+        channels, height, width = image_array.shape
+
+        with rasterio.open(
+            f"{path_save}/{fname}.tif",
+            "w",
+            driver="GTiff",
+            height=height,
+            width=width,
+            count=channels,
+            transform=affine,
+            dtype="uint8",
+            nodata=0,
+            crs="WGS84",
+        ) as dst:
+            dst.write(image_array)
+
+        # Apply affine transform to annotation bounds
+        t = transform.AffineTransformer(affine)
+        polygon = Polygon(
+            [t.xy(*point[::-1]) for point in points]  # input as row, col (i.e y, x)
+        )
+
+        # Mask tiff to annotation bounds
+        with rasterio.open(f"{path_save}/{fname}.tif") as tiff_image:
+            masked_image, out_transform = rasterio.mask.mask(
+                tiff_image, [polygon], crop=False
+            )
+            out_meta = tiff_image.meta.copy()
+
+        out_meta.update(
+            {
+                "driver": "GTiff",
+                "height": masked_image.shape[1],
+                "width": masked_image.shape[2],
+                "transform": out_transform,
+            }
+        )
+
+        with rasterio.open(f"{path_save}/{fname}_masked.tif", "w", **out_meta) as dst:
+            dst.write(masked_image)
+
+    @staticmethod
+    def _save_warped_tiffs(
+        image_array: np.ndarray,
+        gcps: list[transform.GroundControlPoint],
+        points: np.ndarray,
+        warp_options: dict,
+        path_save: str | pathlib.Path,
+        fname: str,
+    ):
+        """Save a georeferenced tiff and a masked tiff by warping the image with
+        GDAL using the ground control points (e.g. for higher order polynomial or
+        thin plate spline transformations).
+
+        Parameters
+        ----------
+        image_array : np.ndarray
+            The image as a (bands, row, col) array.
+        gcps : list[transform.GroundControlPoint]
+            The ground control points.
+        points : np.ndarray
+            The annotation bounds as (col, row) image coordinates.
+        warp_options : dict
+            GDAL warp options defining the transformation (e.g. ``MAX_GCP_ORDER`` or ``SRC_METHOD``).
+        path_save : str | pathlib.Path
+            Path to save the images.
+        fname : str
+            The file name (without extension).
+        """
+        crs = CRS.from_epsg(4326)
+        channels, height, width = image_array.shape
+
+        # Mask in image coordinates before warping since the edges of the
+        # annotation bounds are no longer straight lines after warping
+        inside = rasterio.features.geometry_mask(
+            [Polygon(points)],
+            out_shape=(height, width),
+            transform=transform.Affine.identity(),
+            invert=True,
+        )
+        masked_array = image_array * inside
+
+        dst_transform, dst_width, dst_height = calculate_default_transform(
+            crs, crs, width, height, gcps=gcps, **warp_options
+        )
+        profile = {
+            "driver": "GTiff",
+            "height": dst_height,
+            "width": dst_width,
+            "count": channels,
+            "transform": dst_transform,
+            "dtype": "uint8",
+            "nodata": 0,
+            "crs": crs,
+        }
+
+        for array, suffix in [(image_array, ""), (masked_array, "_masked")]:
+            warped = np.zeros((channels, dst_height, dst_width), dtype="uint8")
+            reproject(
+                source=array,
+                destination=warped,
+                gcps=gcps,
+                src_crs=crs,
+                src_nodata=0,
+                dst_transform=dst_transform,
+                dst_crs=crs,
+                dst_nodata=0,
+                resampling=Resampling.bilinear,
+                **warp_options,
+            )
+            with rasterio.open(
+                f"{path_save}/{fname}{suffix}.tif", "w", **profile
+            ) as dst:
+                dst.write(warped)
 
     def save_maps(
         self,

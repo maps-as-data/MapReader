@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import piffle.load_iiif
 import pytest
@@ -276,4 +277,183 @@ def test_save_map_unknown_class_error(tmp_path, mock_download_image, mock_get_ma
             "annotationpage3.json",
             iiif_version=2,
             path_save=tmp_path,
+        )
+
+
+# Transformation types
+
+
+IMAGE_WIDTH, IMAGE_HEIGHT = 100, 80
+
+
+def _make_annotation(transformation, n_gcps):
+    """Build a georeference annotation for a small IMAGE_WIDTH x IMAGE_HEIGHT image
+    with GCPs on a slightly curved grid (so higher order transforms are meaningful).
+    """
+    grid = [
+        (x, y)
+        for y in np.linspace(5, IMAGE_HEIGHT - 5, 4)
+        for x in np.linspace(5, IMAGE_WIDTH - 5, 4)
+    ][:n_gcps]
+    features = [
+        {
+            "type": "Feature",
+            "properties": {"resourceCoords": [int(x), int(y)]},
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.9 + x * 1e-4 + (y**2) * 1e-7,
+                    52.35 - y * 1e-4 + (x**2) * 1e-7,
+                ],
+            },
+        }
+        for x, y in grid
+    ]
+    return {
+        "id": "https://annotations.allmaps.org/maps/testmap",
+        "type": "Annotation",
+        "@context": [
+            "http://iiif.io/api/extension/georef/1/context.json",
+            "http://iiif.io/api/presentation/3/context.json",
+        ],
+        "motivation": "georeferencing",
+        "target": {
+            "type": "SpecificResource",
+            "source": {
+                "id": "https://example.com/iiif-img/testmap",
+                "type": "ImageService2",
+                "height": IMAGE_HEIGHT,
+                "width": IMAGE_WIDTH,
+            },
+            "selector": {
+                "type": "SvgSelector",
+                "value": f'<svg width="{IMAGE_WIDTH}" height="{IMAGE_HEIGHT}"><polygon points="10,10 10,70 90,70 90,10" /></svg>',
+            },
+        },
+        "body": {
+            "type": "FeatureCollection",
+            "transformation": transformation,
+            "features": features,
+        },
+    }
+
+
+@pytest.fixture
+def mock_download_small_image(monkeypatch):
+    def mock_download_image(self, *args, **kwargs):
+        return Image.new("RGB", (IMAGE_WIDTH, IMAGE_HEIGHT), color=(100, 150, 200))
+
+    monkeypatch.setattr(IIIFDownloader, "download_image", mock_download_image)
+
+
+@pytest.fixture
+def save_annotation(tmp_path):
+    def _save(transformation, n_gcps=16):
+        path = tmp_path / "annotationpage.json"
+        annotation = _make_annotation(transformation, n_gcps)
+        annotation.pop("@context")
+        annotation_page = {
+            "id": "https://annotations.allmaps.org/manifests/testpage",
+            "type": "AnnotationPage",
+            "@context": [
+                "http://iiif.io/api/extension/georef/1/context.json",
+                "http://iiif.io/api/presentation/3/context.json",
+            ],
+            "items": [annotation],
+        }
+        with open(path, "w") as f:
+            json.dump(annotation_page, f)
+        return str(path)
+
+    return _save
+
+
+@pytest.mark.parametrize(
+    "transformation",
+    [
+        {"type": "polynomial", "options": {"order": 1}},
+        {"type": "polynomial"},
+        {"type": "polynomial", "options": {"order": 2}},
+        {"type": "polynomial", "options": {"order": 3}},
+        {"type": "thinPlateSpline"},
+    ],
+)
+def test_save_georeferenced_map_transformations(
+    tmp_path,
+    mock_get_manifest,
+    mock_download_small_image,
+    save_annotation,
+    transformation,
+):
+    annotation = save_annotation(transformation)
+    path_save = tmp_path / "maps"
+    IIIFDownloader([]).save_georeferenced_map(annotation, path_save=path_save)
+
+    gcp_coords = [
+        feature["geometry"]["coordinates"]
+        for feature in _make_annotation(transformation, 16)["body"]["features"]
+    ]
+    for file in ["testmap.tif", "testmap_masked.tif"]:
+        with rasterio.open(path_save / file) as src:
+            assert src.crs.to_epsg() == 4326
+            # the georeferenced image should cover all the GCPs
+            for lon, lat in gcp_coords:
+                assert src.bounds.left <= lon <= src.bounds.right
+                assert src.bounds.bottom <= lat <= src.bounds.top
+
+    with rasterio.open(path_save / "testmap.tif") as src:
+        full = src.read(1)
+    with rasterio.open(path_save / "testmap_masked.tif") as src:
+        masked = src.read(1)
+    # masking removes some, but not all, of the image
+    assert 0 < np.count_nonzero(masked) < np.count_nonzero(full)
+
+    metadata = pd.read_csv(path_save / "metadata.csv")
+    assert metadata["name"].to_list() == ["testmap_masked.tif"]
+
+
+@pytest.mark.parametrize(
+    "transformation, match",
+    [
+        ({"type": "helmert"}, "'helmert' transformations are not supported"),
+        ({"type": "projective"}, "'projective' transformations are not supported"),
+        ({"type": "polynomial", "options": {"order": 4}}, "order 4"),
+    ],
+)
+def test_save_georeferenced_map_unsupported_transformation(
+    tmp_path,
+    mock_get_manifest,
+    mock_download_small_image,
+    save_annotation,
+    transformation,
+    match,
+):
+    annotation = save_annotation(transformation)
+    with pytest.raises(ValueError, match=match):
+        IIIFDownloader([]).save_georeferenced_map(
+            annotation, path_save=tmp_path / "maps"
+        )
+
+
+@pytest.mark.parametrize(
+    "transformation, n_gcps",
+    [
+        ({"type": "polynomial", "options": {"order": 1}}, 2),
+        ({"type": "polynomial", "options": {"order": 2}}, 5),
+        ({"type": "polynomial", "options": {"order": 3}}, 9),
+        ({"type": "thinPlateSpline"}, 2),
+    ],
+)
+def test_save_georeferenced_map_too_few_gcps(
+    tmp_path,
+    mock_get_manifest,
+    mock_download_small_image,
+    save_annotation,
+    transformation,
+    n_gcps,
+):
+    annotation = save_annotation(transformation, n_gcps=n_gcps)
+    with pytest.raises(ValueError, match="ground control points"):
+        IIIFDownloader([]).save_georeferenced_map(
+            annotation, path_save=tmp_path / "maps"
         )
