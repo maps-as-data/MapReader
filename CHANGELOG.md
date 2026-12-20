@@ -16,7 +16,6 @@ _Add new changes here_
 
 ### Fixed
 
-- Mock the ViTAE predictor in the MapTextPipeline tests, so they no longer run the real model ([#594](https://github.com/maps-as-data/MapReader/pull/594))
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 
 ### Added
