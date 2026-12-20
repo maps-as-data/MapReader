@@ -16,12 +16,12 @@ _Add new changes here_
 
 ### Changed
 
-- Support `transformers` 5 (the `dev` extra now installs `transformers>=5.3.0` on Python 3.10+)
+- Support `transformers` 5 (the `dev` extra now installs `transformers>=5.3.0` on Python 3.10+) ([#624](https://github.com/maps-as-data/MapReader/pull/624))
 
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- `ClassifierContainer` now sets `input_size` and the label names when loading a Hugging Face model with `huggingface=True`. It also loads the model in float32, uses the processor's crop size, keeps an `input_size` you pass, and checks that `labels_map` maps 0 to n-1 to unique labels
+- `ClassifierContainer` now sets `input_size` and the label names when loading a Hugging Face model with `huggingface=True`. It also loads the model in float32, uses the processor's crop size, keeps an `input_size` you pass, and checks that `labels_map` maps 0 to n-1 to unique labels ([#624](https://github.com/maps-as-data/MapReader/pull/624))
 
 ### Added
 
