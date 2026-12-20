@@ -1,0 +1,10 @@
+# Reviewers are requested automatically for the files a pull request changes.
+# The last matching pattern wins. See
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Code, tests, CI and packaging: technical review
+*               @rwood-97
+
+# Documentation
+/docs/          @kmcdono2
+/README.md      @kmcdono2
