@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import re
@@ -21,12 +22,14 @@ try:
 
     parhugin_installed = True
 except ImportError:
-    print(
-        "[WARNING] parhugin (https://github.com/kasra-hosseini/parhugin) is not installed, continue without it."  # noqa
+    logging.getLogger(__name__).warning(
+        "parhugin (https://github.com/kasra-hosseini/parhugin) is not installed, continue without it."
     )
     parhugin_installed = False
 
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
+
+logger = logging.getLogger(__name__)
 
 
 class PatchDataset(Dataset):
@@ -107,7 +110,7 @@ class PatchDataset(Dataset):
             self.patch_df = patch_df
 
         elif isinstance(patch_df, (str, pathlib.Path)):
-            print(f'[INFO] Reading "{patch_df}".')
+            logger.info(f'Reading "{patch_df}".')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
                     patch_df,
@@ -148,8 +151,8 @@ class PatchDataset(Dataset):
         if self.label_index_col:
             if self.label_index_col not in self.patch_df.columns:
                 if self.label_col:
-                    print(
-                        f"[INFO] Label index column ({label_index_col}) not in DataFrame. Creating column."
+                    logger.info(
+                        f"Label index column ({label_index_col}) not in DataFrame. Creating column."
                     )
                     self.patch_df[self.label_index_col] = self.patch_df[
                         self.label_col
@@ -458,7 +461,7 @@ class PatchContextDataset(PatchDataset):
         if isinstance(patch_df, pd.DataFrame):
             self.patch_df = patch_df
         elif isinstance(patch_df, (str, pathlib.Path)):
-            print(f'[INFO] Reading "{patch_df}".')
+            logger.info(f'Reading "{patch_df}".')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
                     patch_df,
@@ -478,7 +481,7 @@ class PatchContextDataset(PatchDataset):
         if isinstance(total_df, pd.DataFrame):
             self.total_df = total_df
         elif isinstance(total_df, (str, pathlib.Path)):
-            print(f'[INFO] Reading "{total_df}".')
+            logger.info(f'Reading "{total_df}".')
             if re.search(r"\..?sv$", str(total_df)):
                 self.total_df = load_from_csv(
                     total_df,
@@ -518,8 +521,8 @@ class PatchContextDataset(PatchDataset):
         if self.label_index_col:
             if self.label_index_col not in self.patch_df.columns:
                 if self.label_col:
-                    print(
-                        f"[INFO] Label index column ({label_index_col}) not in DataFrame. Creating column."
+                    logger.info(
+                        f"Label index column ({label_index_col}) not in DataFrame. Creating column."
                     )
                     self.patch_df[self.label_index_col] = self.patch_df[
                         self.label_col
