@@ -16,7 +16,7 @@ _Add new changes here_
 
 ### Fixed
 
-- Download tiles in threads instead of processes, so that parallel downloads no longer start a copy of MapReader for each CPU core
+- Download tiles in threads instead of processes, so that parallel downloads no longer start a copy of MapReader for each CPU core ([#597](https://github.com/maps-as-data/MapReader/pull/597))
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 
 ### Added
