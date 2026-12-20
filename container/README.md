@@ -23,6 +23,10 @@ docker build -f container/Dockerfile \
   -t mapreader .
 ```
 
+Only the files listed in `container/Dockerfile.dockerignore` are sent to the
+build. Docker (BuildKit) and recent Podman read it because it sits next to the
+Dockerfile.
+
 `MAPREADER_VERSION` is optional. The `.git` directory is not sent to the build,
 so without this argument the package reports version `0+unknown`.
 

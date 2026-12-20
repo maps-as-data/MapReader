@@ -30,7 +30,9 @@ CORE = [
     "ipywidgets",
     "parhugin",
 ]
-TEXT = ["detectron2", "deepsolo", "dptext_detr", "maptextpipeline"]
+TEXT = ["detectron2", "deepsolo", "dptext_detr", "maptextpipeline", "wordspotter"]
+# mapreader/__init__.py swallows ImportErrors for these, so check them directly.
+TEXT_RUNNERS = ["DeepSoloRunner", "DPTextDETRRunner", "MapTextRunner", "WordSpotterRunner"]
 
 
 def check_imports(modules: list[str]) -> list[str]:
@@ -41,6 +43,18 @@ def check_imports(modules: list[str]) -> list[str]:
             print(f"ok    {name:<16} {getattr(mod, '__version__', '')}")
         except Exception as exc:  # noqa: BLE001 - report everything
             print(f"FAIL  {name:<16} {type(exc).__name__}: {exc}")
+            failed.append(name)
+    return failed
+
+
+def check_text_runners() -> list[str]:
+    import mapreader
+
+    failed = []
+    for name in TEXT_RUNNERS:
+        ok = hasattr(mapreader, name)
+        print(f"{'ok  ' if ok else 'FAIL'}  mapreader.{name}")
+        if not ok:
             failed.append(name)
     return failed
 
@@ -79,8 +93,10 @@ def check_functionality() -> None:
 
 
 def main() -> int:
-    modules = CORE + (TEXT if "--text" in sys.argv else [])
-    failed = check_imports(modules)
+    text = "--text" in sys.argv
+    failed = check_imports(CORE + (TEXT if text else []))
+    if text:
+        failed += check_text_runners()
     try:
         check_functionality()
     except Exception as exc:  # noqa: BLE001

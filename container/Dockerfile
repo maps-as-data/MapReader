@@ -11,6 +11,7 @@
 #   TORCH_INDEX_URL    PyTorch wheel index; CPU by default. For NVIDIA GPUs use
 #                      e.g. https://download.pytorch.org/whl/cu128 (the CUDA
 #                      runtime ships inside the wheels, no CUDA base image needed)
+#   MAX_JOBS           Parallel compile jobs for the text target (default 4)
 #   MAPREADER_VERSION  PEP 440 version to stamp on the package, since .git is
 #                      not sent to the build; see container/README.md.
 #
@@ -135,8 +136,13 @@ RUN apt-get update \
 
 COPY text-requirements.txt /tmp/text-requirements.txt
 # --no-build-isolation: detectron2's setup.py imports torch at build time.
+# Peak RAM is roughly (packages built at once) x MAX_JOBS x ~0.5-1.5 GB.
+# UV_CONCURRENT_BUILDS=1 builds detectron2, DeepSolo, DPText-DETR, etc. one
+# after another; MAX_JOBS caps compile jobs within each (torch's extension
+# builder otherwise uses one per CPU). Lower MAX_JOBS if the build is OOM-killed.
+ARG MAX_JOBS=4
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-build-isolation --extra-index-url "$TORCH_INDEX_URL" \
+    MAX_JOBS="$MAX_JOBS" UV_CONCURRENT_BUILDS=1 uv pip install --no-build-isolation --extra-index-url "$TORCH_INDEX_URL" \
         --index-strategy unsafe-best-match \
         --constraints /opt/torch-constraints.txt \
         -r /tmp/text-requirements.txt

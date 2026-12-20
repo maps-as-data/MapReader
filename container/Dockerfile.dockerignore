@@ -1,0 +1,13 @@
+# Allowlist for builds using container/Dockerfile (Docker BuildKit and Podman
+# read <Dockerfile>.dockerignore). Paths are relative to the build context,
+# i.e. the repository root.
+*
+!setup.py
+!setup.cfg
+!versioneer.py
+!README.md
+!text-requirements.txt
+!mapreader/
+**/__pycache__
+**/*.py[cod]
+**/.ipynb_checkpoints
