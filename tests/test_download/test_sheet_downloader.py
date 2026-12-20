@@ -505,7 +505,7 @@ def test_download_by_wfs_ids(sheet_downloader, tmp_path, mock_response):
     assert df.loc[1, "name"] == "map_101602038.png"
 
 
-def test_download_same_image_names(sheet_downloader, tmp_path, capfd, mock_response):
+def test_download_same_image_names(sheet_downloader, tmp_path, caplog, mock_response):
     sd = sheet_downloader
     sd.get_grid_bb(14)
     maps_path = tmp_path / "test_maps/"
@@ -530,11 +530,12 @@ def test_download_same_image_names(sheet_downloader, tmp_path, capfd, mock_respo
     assert df.loc[1, "name"] == "map_101603986_1.png"
 
     # run again, nothing should happen
+    caplog.clear()
     sd.download_map_sheets_by_wfs_ids([107, 116], maps_path, metadata_fname, force=True)
-    out, _ = capfd.readouterr()
-    assert out.endswith(
-        '[INFO] "map_101603986.png" already exists. Skipping download.\n[INFO] "map_101603986_1.png" already exists. Skipping download.\n'
-    )
+    assert caplog.messages[-2:] == [
+        '"map_101603986.png" already exists. Skipping download.',
+        '"map_101603986_1.png" already exists. Skipping download.',
+    ]
     df = load_from_csv(f"{maps_path}/{metadata_fname}", sep=",", index_col=0)
     assert len(df) == 2
 
