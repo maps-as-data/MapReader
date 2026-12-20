@@ -1188,7 +1188,7 @@ class DetRecRunner(DetRunner):
                             pixel_geometry=instance.pixel_geometry,
                             pixel_line=instance.pixel_line,
                             score=instance.score,
-                            text=instance.score,
+                            text=instance.text,
                             patch_id=instance.patch_id,
                             geometry=parent_polygon_geo,
                             line=parent_line_geo,
