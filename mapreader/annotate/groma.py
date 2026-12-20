@@ -50,6 +50,22 @@ PROVENANCE_COLS = [
 NOTE_COLS = ["flag", "note"]
 REVIEW_FILTERS = ["all", "human", "accepted", "unsure", "notes"]
 REVIEW_PAGE = 48
+SETTINGS_DEFAULTS = {
+    "colours": {},
+    "label_opacity": 0.38,
+    "suggestion_opacity": 0.15,
+    "grid": True,
+    "background": "paper",
+    "theme": "light",
+    "text_size": "medium",
+    "height": 640,
+    "seen_intro": False,
+}
+SETTINGS_CHOICES = {
+    "background": ["paper", "grey", "dark"],
+    "theme": ["light", "dark"],
+    "text_size": ["small", "medium", "large"],
+}
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
@@ -76,6 +92,7 @@ class _GromaView(anywidget.AnyWidget):
     _cell_notes = traitlets.List(traitlets.Int()).tag(sync=True)
     _codebook = traitlets.List().tag(sync=True)
     _review = traitlets.Dict().tag(sync=True)
+    settings = traitlets.Dict().tag(sync=True)
     _focus = traitlets.Int(-1).tag(sync=True)
     _focus_image = traitlets.Unicode("").tag(sync=True)
     _focus_info = traitlets.Dict().tag(sync=True)
@@ -108,8 +125,15 @@ class Groma:
         ``"examples"`` (patch IDs). Examples pinned while annotating are saved
         in ``annotations_dir`` and loaded again next time. By default None.
     colours : list or None, optional
-        One colour (e.g. ``"#0072B2"``) per label. If None, a palette that
-        works with colour blindness is used. By default None.
+        One colour (e.g. ``"#0072B2"``) per label. If None, colours chosen in
+        the settings are used, and otherwise a palette that works with colour
+        blindness. By default None.
+    settings : dict or None, optional
+        Display settings, overriding those saved from the settings panel (in
+        ``~/.config/mapreader/groma.json``): ``label_opacity``,
+        ``suggestion_opacity``, ``grid``, ``background`` ("paper", "grey" or
+        "dark"), ``theme`` ("light" or "dark"), ``text_size`` ("small",
+        "medium" or "large") and ``height`` (pixels). By default None.
     annotations_dir : str, optional
         Directory in which to save the annotations, by default "./annotations".
     task_name : str, optional
@@ -161,6 +185,7 @@ class Groma:
         labels: list | None = None,
         codebook: dict | str | pathlib.Path | None = None,
         colours: list | None = None,
+        settings: dict | None = None,
         annotations_dir: str = "./annotations",
         task_name: str = "task",
         username: str | None = None,
@@ -251,8 +276,13 @@ class Groma:
                 smoothing=smoothing,
             )
 
+        merged = {**SETTINGS_DEFAULTS, **self._read_settings(), **(settings or {})}
+        merged = self._check_settings(merged)
         if colours is None:
-            colours = COLOURS[: len(labels)]
+            colours = [
+                merged["colours"].get(label, COLOURS[i])
+                for i, label in enumerate(labels)
+            ]
         elif len(colours) != len(labels):
             raise ValueError("[ERROR] ``colours`` must have one colour per label.")
         self.codebook = self._load_codebook(codebook, labels)
@@ -261,6 +291,7 @@ class Groma:
         with self._view.hold_sync():
             self._view.labels = labels
             self._view.colours = list(colours)
+            self._view.settings = merged
             self._view.mode = mode
             self._view.threshold = threshold
             self._view.parent_ids = parent_ids
@@ -268,6 +299,7 @@ class Groma:
         self._view.on_msg(self._on_custom_msg)
         self._view.observe(self._on_threshold, names="threshold")
         self._view.observe(self._on_mode, names="mode")
+        self._view.observe(self._on_settings, names="settings")
         self.retrain()
         self._push_codebook()
         self._show_parent(parent_ids[0])
@@ -312,6 +344,53 @@ class Groma:
     @threshold.setter
     def threshold(self, threshold: float) -> None:
         self._view.threshold = threshold
+
+    @property
+    def settings(self) -> dict:
+        """Display settings (see the ``settings`` parameter)."""
+        return dict(self._view.settings)
+
+    @settings.setter
+    def settings(self, settings: dict) -> None:
+        self._view.settings = self._check_settings({**self._view.settings, **settings})
+
+    @staticmethod
+    def _settings_file() -> str:
+        config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+        return os.path.join(config, "mapreader", "groma.json")
+
+    def _read_settings(self) -> dict:
+        try:
+            with open(self._settings_file()) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _check_settings(settings: dict) -> dict:
+        unknown = set(settings) - set(SETTINGS_DEFAULTS)
+        if unknown:
+            print(f"[WARNING] Ignoring unknown settings: {sorted(unknown)}.")
+        checked = {k: v for k, v in settings.items() if k in SETTINGS_DEFAULTS}
+        for key, choices in SETTINGS_CHOICES.items():
+            if checked[key] not in choices:
+                raise ValueError(
+                    f"[ERROR] The ``{key}`` setting must be one of {choices}."
+                )
+        return checked
+
+    def _on_settings(self, change) -> None:
+        """Saves settings changed in the settings panel and applies label colours."""
+        settings = change["new"]
+        os.makedirs(os.path.dirname(self._settings_file()), exist_ok=True)
+        with open(self._settings_file(), "w") as f:
+            json.dump(settings, f, indent=2)
+        colours = [
+            settings["colours"].get(label, self._view.colours[i])
+            for i, label in enumerate(self.labels)
+        ]
+        if colours != list(self._view.colours):
+            self._view.colours = colours
 
     @staticmethod
     def _load_df(df: str | pathlib.Path | pd.DataFrame, name: str) -> pd.DataFrame:

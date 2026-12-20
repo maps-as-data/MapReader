@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image
 
 from mapreader.annotate.groma import Groma
+
+
+@pytest.fixture(autouse=True)
+def config_dir(tmp_path, monkeypatch):
+    # keep settings out of the real ~/.config
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    return tmp_path / "config"
 
 
 @pytest.fixture
@@ -569,3 +578,36 @@ def test_review_unsure_and_pages(map_dfs):
     # pages are clamped
     groma.review(show="unsure", page=9)
     assert groma._view._review["page"] == 1
+
+
+def test_settings(groma, map_dfs, config_dir):
+    parent_df, patch_df, tmp_path = map_dfs
+    assert groma.settings["theme"] == "light"
+    assert groma.settings["label_opacity"] == 0.38
+
+    # a change in the settings panel is saved and applies label colours
+    groma._view.settings = {
+        **groma._view.settings,
+        "theme": "dark",
+        "colours": {"blue": "#123456"},
+    }
+    assert groma._view.colours[1] == "#123456"
+    saved = json.loads((config_dir / "mapreader" / "groma.json").read_text())
+    assert saved["theme"] == "dark"
+
+    # saved settings come back, and settings passed in win
+    resumed = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        settings={"height": 900},
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    assert resumed.settings["theme"] == "dark"
+    assert resumed.settings["height"] == 900
+    assert resumed._view.colours[1] == "#123456"
+
+    resumed.settings = {"text_size": "large"}
+    assert resumed.settings["text_size"] == "large"
+    with pytest.raises(ValueError, match="theme"):
+        resumed.settings = {"theme": "purple"}

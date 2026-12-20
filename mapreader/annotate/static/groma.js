@@ -56,6 +56,7 @@ function render({ model, el }) {
   const acceptView = h("button", { class: "groma-btn groma-primary", title: "Accept every suggestion in view at or above the threshold (A)" });
   const nextButton = h("button", { class: "groma-btn", title: "Jump to the patch augur is least sure about (n)" }, "Next \u2192");
   const undoButton = h("button", { class: "groma-btn", title: "Undo (z)" }, "Undo");
+  const gear = h("button", { class: "groma-btn groma-gear", title: "Settings" }, "\u2699");
   const viewMap = h("button", { class: "groma-seg on" }, "Map");
   const viewReview = h("button", { class: "groma-seg", title: "Check and correct labels in a grid (r)" }, "Review");
 
@@ -71,6 +72,7 @@ function render({ model, el }) {
     acceptView,
     nextButton,
     undoButton,
+    gear,
   );
 
   const canvas = h("canvas", { class: "groma-canvas" });
@@ -114,6 +116,7 @@ function render({ model, el }) {
   const focusTools = h("div", { class: "groma-focus-tools" }, unsureButton, noteBox);
   const codebook = h("details", { class: "groma-codebook", open: "" });
   const toast = h("div", { class: "groma-toast" });
+  const settingsPanel = h("div", { class: "groma-settings" });
   const stats = h("div", { class: "groma-stats" });
   const help = h(
     "details",
@@ -121,14 +124,15 @@ function render({ model, el }) {
     h("summary", {}, "Keys"),
     h("dl", {}, ...KEYS_HELP.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
   );
-  const side = h(
-    "aside",
-    { class: "groma-side" },
+  const sideMain = h(
+    "div",
+    { class: "groma-side-main" },
     h("div", { class: "groma-focus" }, focusImg, focusInfo, focusTools),
     stats,
     codebook,
     help,
   );
+  const side = h("aside", { class: "groma-side" }, sideMain, settingsPanel);
   const progress = h("div", { class: "groma-progress" });
   root.append(bar, h("div", { class: "groma-main" }, stage, review, side), progress, toast);
   el.append(root);
@@ -145,6 +149,7 @@ function render({ model, el }) {
   let reviewing = false;
   let reviewSel = new Set();
   let reviewFocus = -1;
+  let settingsOpen = false;
 
   const get = (name) => model.get(name);
   const cells = () => get("_cells");
@@ -225,6 +230,9 @@ function render({ model, el }) {
     const thr = get("threshold");
     const suggest = get("mode") === "suggest";
     const focus = get("_focus");
+    const st = get("settings");
+    const labelAlpha = st.label_opacity ?? 0.38;
+    const suggestAlpha = st.suggestion_opacity ?? 0.15;
 
     const all = cells();
     for (let i = 0; overlay && i < all.length; i++) {
@@ -239,7 +247,7 @@ function render({ model, el }) {
       const [k, conf] = suggestions[i] || [-1, 0];
       if (label >= 0) {
         const human = sources[i] !== "accepted";
-        ctx.fillStyle = rgba(colours[label], human ? 0.38 : 0.24);
+        ctx.fillStyle = rgba(colours[label], human ? labelAlpha : labelAlpha * 0.63);
         ctx.fillRect(x, y, w, hh);
         if (human && w > 14) {
           // a corner tick marks labels made by hand
@@ -251,7 +259,7 @@ function render({ model, el }) {
           ctx.fill();
         }
       } else if (suggest && k >= 0) {
-        ctx.fillStyle = rgba(colours[k], 0.03 + 0.12 * conf);
+        ctx.fillStyle = rgba(colours[k], 0.2 * suggestAlpha + 0.8 * suggestAlpha * conf);
         ctx.fillRect(x, y, w, hh);
         if (conf >= thr && w > 32) {
           ctx.setLineDash([4, 3]);
@@ -288,7 +296,7 @@ function render({ model, el }) {
         ctx.lineTo(x + w - f, y + hh);
         ctx.fill();
       }
-      if (w > 24) {
+      if (st.grid !== false && w > 24) {
         ctx.strokeStyle = "rgba(40,30,20,0.1)";
         ctx.lineWidth = 1;
         ctx.strokeRect(x, y, w, hh);
@@ -465,6 +473,93 @@ function render({ model, el }) {
           )
         : [h("div", { class: "groma-muted" }, "No definitions yet. Pass codebook= to Groma, or pin examples with e.")]),
     );
+  }
+
+  const BACKGROUNDS = { paper: "#e9e3d6", grey: "#8a8a8a", dark: "#161514" };
+  const TEXT_SIZES = { small: "12px", medium: "13px", large: "15px" };
+
+  function applySettings() {
+    const st = get("settings");
+    root.dataset.theme = st.theme || "light";
+    root.style.height = `${st.height || 640}px`;
+    root.style.fontSize = TEXT_SIZES[st.text_size] || TEXT_SIZES.medium;
+    stage.style.background = BACKGROUNDS[st.background] || BACKGROUNDS.paper;
+  }
+
+  function changeSetting(key, value) {
+    model.set("settings", { ...get("settings"), [key]: value });
+    model.save_changes();
+  }
+
+  function renderSettings() {
+    sideMain.style.display = settingsOpen ? "none" : "";
+    settingsPanel.style.display = settingsOpen ? "" : "none";
+    gear.classList.toggle("on", settingsOpen);
+    if (!settingsOpen) return;
+    const st = get("settings");
+    const labels = get("labels");
+    const colours = get("colours");
+    const row = (title, control) => h("label", { class: "groma-setting" }, h("span", {}, title), control);
+    const select = (key, options) => {
+      const el = h("select", {}, ...options.map(([v, t]) => h("option", { value: v }, t)));
+      el.value = st[key];
+      el.addEventListener("change", () => changeSetting(key, el.value));
+      return el;
+    };
+    const range = (key, min, max, step) => {
+      const el = h("input", { type: "range", min, max, step });
+      el.value = st[key];
+      el.addEventListener("input", () => changeSetting(key, Number(el.value)));
+      return el;
+    };
+    const grid = h("input", { type: "checkbox" });
+    grid.checked = st.grid !== false;
+    grid.addEventListener("change", () => changeSetting("grid", grid.checked));
+    const height = h("input", { type: "number", min: "360", max: "2000", step: "20" });
+    height.value = st.height;
+    height.addEventListener("change", () => changeSetting("height", Math.max(360, Number(height.value) || 640)));
+
+    settingsPanel.replaceChildren(
+      h("div", { class: "groma-settings-head" }, h("b", {}, "Settings"), h("button", { class: "groma-btn", onclick: () => toggleSettings(false) }, "Done")),
+      h("div", { class: "groma-settings-group" }, "Label colours"),
+      ...labels.map((label, i) => {
+        const el = h("input", { type: "color" });
+        el.value = colours[i];
+        el.addEventListener("change", () => changeSetting("colours", { ...st.colours, [label]: el.value }));
+        return row(label, el);
+      }),
+      h("div", { class: "groma-settings-group" }, "Map"),
+      row("Label opacity", range("label_opacity", "0.1", "0.8", "0.02")),
+      row("Suggestion opacity", range("suggestion_opacity", "0.05", "0.5", "0.01")),
+      row("Grid lines", grid),
+      row("Background", select("background", [["paper", "Paper"], ["grey", "Grey"], ["dark", "Dark"]])),
+      h("div", { class: "groma-settings-group" }, "Display"),
+      row("Theme", select("theme", [["light", "Light"], ["dark", "Dark"]])),
+      row("Text size", select("text_size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])),
+      row("Height (px)", height),
+      h(
+        "button",
+        {
+          class: "groma-btn groma-reset",
+          onclick: () => {
+            model.set("settings", { ...DEFAULT_SETTINGS, seen_intro: true });
+            model.save_changes();
+          },
+        },
+        "Reset to defaults",
+      ),
+      h("div", { class: "groma-muted groma-settings-note" }, "Saved for you in ~/.config/mapreader/groma.json"),
+    );
+  }
+
+  const DEFAULT_SETTINGS = {
+    colours: {}, label_opacity: 0.38, suggestion_opacity: 0.15, grid: true,
+    background: "paper", theme: "light", text_size: "medium", height: 640,
+  };
+
+  function toggleSettings(on = !settingsOpen) {
+    settingsOpen = on;
+    renderSettings();
   }
 
   let toastTimer = 0;
@@ -800,6 +895,7 @@ function render({ model, el }) {
   acceptView.addEventListener("click", () => sendAccept(cellsInView()));
   nextButton.addEventListener("click", () => model.send({ kind: "next" }));
   undoButton.addEventListener("click", () => model.send({ kind: "undo" }));
+  gear.addEventListener("click", () => toggleSettings());
   unsureButton.addEventListener("click", () => {
     const focus = get("_focus");
     if (focus >= 0) model.send({ kind: "flag", cells: [focus] });
@@ -836,6 +932,8 @@ function render({ model, el }) {
     "change:_cell_notes": redraw,
     "change:_codebook": renderSide,
     "change:_review": renderReview,
+    "change:settings": () => { applySettings(); renderSettings(); redraw(); },
+    "change:colours": () => { renderBar(); renderSide(); renderSettings(); renderReview(); redraw(); },
     "change:_focus": () => { renderSide(); redraw(); },
     "change:_focus_image": renderSide,
     "change:_focus_info": renderSide,
@@ -860,6 +958,8 @@ function render({ model, el }) {
   resize.observe(stage);
 
   review.style.display = "none";
+  applySettings();
+  renderSettings();
   loadOverview();
   renderBar();
   renderSide();

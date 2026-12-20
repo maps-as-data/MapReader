@@ -7,11 +7,13 @@
   display: flex;
   flex-direction: column;
   height: 640px;
+  font-size: 13px;
   border: 1px solid var(--groma-line);
   border-radius: 6px;
   background: var(--groma-paper);
   color: var(--groma-ink);
-  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.4;
   outline: none;
   overflow: hidden;
 }
@@ -188,3 +190,33 @@
   line-height: 15px;
 }
 .groma-empty { padding: 20px; }
+
+.groma-side-main { display: flex; flex-direction: column; gap: 10px; }
+.groma .groma-gear.on { background: var(--groma-ink); border-color: var(--groma-ink); color: var(--groma-paper); }
+.groma-settings { display: flex; flex-direction: column; gap: 6px; }
+.groma-settings-head { display: flex; justify-content: space-between; align-items: center; }
+.groma-settings-group { margin-top: 6px; color: var(--groma-muted); font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.04em; }
+.groma-setting { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.groma-setting input[type="range"] { width: 100px; accent-color: var(--groma-accent); }
+.groma-setting input[type="number"] { width: 70px; font: inherit; }
+.groma-setting input[type="color"] { width: 36px; height: 22px; padding: 0; border: 1px solid var(--groma-line); background: none; }
+.groma .groma-reset { margin-top: 8px; align-self: flex-start; }
+.groma-settings-note { font-size: 0.85em; }
+
+/* dark theme */
+.groma[data-theme="dark"] {
+  --groma-ink: #ece6da;
+  --groma-muted: #a59c8f;
+  --groma-paper: #1e1c19;
+  --groma-line: #3b3731;
+  --groma-accent: #d39a4c;
+}
+.groma[data-theme="dark"] button,
+.groma[data-theme="dark"] select,
+.groma[data-theme="dark"] .groma-note,
+.groma[data-theme="dark"] .groma-tile,
+.groma[data-theme="dark"] .groma-entry.on,
+.groma[data-theme="dark"] input[type="number"] { background: #2a2723; color: var(--groma-ink); }
+.groma[data-theme="dark"] .groma-segs .groma-seg.on { background: var(--groma-ink); color: #1e1c19; }
+.groma[data-theme="dark"] .groma-review { background: #161514; }
+.groma[data-theme="dark"] .groma-toast { background: #ece6da; color: #1e1c19; }
