@@ -473,3 +473,12 @@ def test_infer_timm_models(inputs, infer_inputs):
         classifier.initialize_scheduler()
         classifier.load_dataset(infer_inputs, set_name="infer")
         classifier.inference("infer")
+
+
+def test_get_logits():
+    class WithLogits:
+        logits = torch.zeros(1, 2)
+
+    assert ClassifierContainer._get_logits(WithLogits()) is WithLogits.logits
+    with pytest.raises(AttributeError, match="has no ``logits`` attribute"):
+        ClassifierContainer._get_logits(object())

@@ -12,8 +12,8 @@ try:
 except ImportError:
     pass
 
-import distutils.spawn
 import os
+import shutil
 import subprocess
 from glob import glob
 
@@ -183,20 +183,21 @@ def preprocess(
     # make sure that the file is resampled correctly before proceeding to the
     # next step
     resampled = False
-    try:
-        gdal_exec = distutils.spawn.find_executable("gdal_translate")
-        if not gdal_exec:
-            err_msg = "gdal_translate could not be found. Refer to https://gdal.org/"
-            raise ImportError(err_msg)
-
-        # Run gdal using subprocess, in our experiments, this was faster than
-        # using the library
-        gdal_command = f"{gdal_exec} -of GTiff -strict -outsize {resize_percent}% {resize_percent}% {path2save_crop} {path2save_resample}"  # noqa
-        # gdalwarp -t_srs EPSG:3857 -crop_to_cutline -overwrite 126517601.27.tif ./preproc/resize_126517601.27.tif # noqa
-        subprocess.run(gdal_command, shell=True)
-        resampled = True
-    except Exception as e:
-        print(e)
+    gdal_exec = shutil.which("gdal_translate")
+    if not gdal_exec:
+        print(
+            "[WARNING] gdal_translate could not be found, so the image will not be resampled. Refer to https://gdal.org/"
+        )
+    else:
+        try:
+            # Run gdal using subprocess, in our experiments, this was faster than
+            # using the library
+            gdal_command = f"{gdal_exec} -of GTiff -strict -outsize {resize_percent}% {resize_percent}% {path2save_crop} {path2save_resample}"  # noqa
+            # gdalwarp -t_srs EPSG:3857 -crop_to_cutline -overwrite 126517601.27.tif ./preproc/resize_126517601.27.tif # noqa
+            subprocess.run(gdal_command, shell=True)
+            resampled = True
+        except Exception as e:
+            print(e)
 
     if remove_reproj_file:
         os.remove(path2save_reproj)

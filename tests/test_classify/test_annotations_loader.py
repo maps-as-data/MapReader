@@ -321,3 +321,11 @@ def test_create_dataloaders_errors(load_annots):
     annots = load_annots
     with pytest.raises(ValueError):
         annots.create_dataloaders(sampler="a test string")
+
+
+def test_show_patch_missing_file(load_annots):
+    # paths in test_annots.csv do not exist on disk
+    annots = load_annots
+    patch_id = annots.annotations.index[0]
+    with pytest.raises(FileNotFoundError, match="File could not be found"):
+        annots.show_patch(patch_id)

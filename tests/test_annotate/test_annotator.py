@@ -284,6 +284,18 @@ def test_fpaths_metadata_filenotfound_error(load_dfs, sample_dir):
         )
 
 
+
+def test_fpaths_metadata_invalid_error(load_dfs, sample_dir):
+    # an existing but unreadable metadata file is not reported as "not found"
+    _, _, tmp_path = load_dfs
+    with pytest.raises(ValueError):
+        Annotator(
+            patch_paths=f"{tmp_path}/patches/*png",
+            parent_paths=f"{sample_dir}/cropped_74488689.png",
+            metadata_path=f"{sample_dir}/ts_downloaded_maps.tsv",
+            delimiter=",",
+        )
+
 def test_init_with_fpaths_tsv(load_dfs, sample_dir):
     _, _, tmp_path = load_dfs
     annotator = Annotator(
