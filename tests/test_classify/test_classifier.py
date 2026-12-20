@@ -86,7 +86,10 @@ def test_init_models_string_errors(inputs):
     annots, dataloaders = inputs
     with pytest.raises(NotImplementedError, match="Invalid model name"):
         ClassifierContainer(
-            "resnext101_32x8d", labels_map=annots.labels_map, dataloaders=dataloaders
+            "resnext101_32x8d",
+            labels_map=annots.labels_map,
+            dataloaders=dataloaders,
+            weights=None,
         )
 
 
