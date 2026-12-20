@@ -18,6 +18,7 @@ _Add new changes here_
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 - Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
+- Add `timm` to `text-requirements.txt`; DPText-DETR and WordSpotter import it without declaring it, so `DPTextDETRRunner` and `WordSpotterRunner` were silently unavailable ([#657](https://github.com/maps-as-data/MapReader/pull/657))
 
 ### Added
 
