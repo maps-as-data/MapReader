@@ -687,3 +687,91 @@ As above, if you'd like to save your maps somewhere else, you can specify the ``
 .. code-block:: python
 
      downloader.save_maps(path_save="my_maps_directory")
+
+Manifests with several images
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A single IIIF manifest often contains more than one image.
+For example, each Sanborn Fire Insurance Map item from the `Library of Congress <https://www.loc.gov/collections/sanborn-maps/>`__ is one manifest with one canvas per map sheet.
+
+You don't need to do anything special for these: ``save_maps`` saves one png file for each image in the manifest, and adds one row per image to ``metadata.csv``.
+
+E.g. for the two-sheet Sanborn map of Abbeville, Alabama (1907):
+
+.. code-block:: python
+
+     from mapreader import IIIFDownloader
+
+     downloader = IIIFDownloader("sanborn00001_001_manifest.json", iiif_versions=2)
+     downloader.save_maps()
+
+After downloading, your directory will look like this:
+
+::
+
+    project
+    ├──your_notebook.ipynb
+    ├──sanborn00001_001_manifest.json
+    └──maps
+        ├── g3974am.g3974am_g000011907.seq-1..png
+        ├── g3974am.g3974am_g000011907.seq-2..png
+        └── metadata.csv
+
+And your ``metadata.csv`` will contain one row per sheet:
+
+.. list-table::
+   :header-rows: 1
+
+   * - filename
+     - iiif_uri
+     - iiif_image_id
+   * - g3974am.g3974am_g000011907.seq-1.
+     - https://www.loc.gov/item/sanborn00001_001/manifest.json
+     - https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000011907:00001_1907-0001
+   * - g3974am.g3974am_g000011907.seq-2.
+     - https://www.loc.gov/item/sanborn00001_001/manifest.json
+     - https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000011907:00001_1907-0002
+
+The columns are:
+
+- ``filename`` - the name of the saved image, without the ``.png`` extension. It is made from the ID of the image annotation in the manifest (or, if that is missing, the ID of the IIIF image), with the host name removed and ``/`` replaced by ``.``. For Library of Congress manifests the annotation IDs end in ``/``, which is why the filenames end in ``.`` (and so the files end in ``..png``).
+- ``iiif_uri`` - the ID of the manifest the image came from. This is the same for every sheet in a manifest, so you can use it to group sheets back together.
+- ``iiif_image_id`` - the ID of the IIIF image service for that sheet. You can use this to tell the sheets apart and to look them up again on the IIIF server.
+
+Images are always downloaded at full resolution, so large multi-sheet manifests can take a while and use a lot of disk space (each Sanborn sheet is roughly 30 MB as a png).
+If an image already exists in your ``path_save`` directory, it is skipped, so you can re-run ``save_maps`` to pick up where you left off.
+
+.. note:: The Library of Congress website (``www.loc.gov``) blocks automated requests, so passing a ``https://www.loc.gov/item/.../manifest.json`` URL directly to ``IIIFDownloader`` will fail with a ``403 Forbidden`` error. Instead, open the manifest URL in your web browser, save it as a ``.json`` file and pass the path to that file. The images themselves are served from ``tile.loc.gov``, which MapReader can download from as normal.
+
+Downloading only some of the images
+"""""""""""""""""""""""""""""""""""
+
+If you only want some of the images in a manifest, load the manifest yourself, remove the canvases you don't want, and then pass the manifest object to ``IIIFDownloader``:
+
+.. code-block:: python
+
+     from piffle.load_iiif import load_iiif_presentation
+     from mapreader import IIIFDownloader
+
+     manifest = load_iiif_presentation("sanborn00001_001_manifest.json", 2)
+
+     # IIIF Presentation API 2: canvases are in manifest.sequences[0].canvases
+     canvases = manifest.sequences[0].canvases
+     manifest.sequences[0].canvases = canvases[:5]  # e.g. keep the first five sheets
+
+     downloader = IIIFDownloader(manifest)
+     downloader.save_maps()
+
+You can also choose canvases by their label, e.g. ``[c for c in canvases if c.label in ["Page 1", "Page 3"]]``.
+
+For a IIIF Presentation API 3 manifest, the canvases are in ``manifest.items`` instead:
+
+.. code-block:: python
+
+     manifest = load_iiif_presentation("path/to/manifest.json", 3)
+     manifest.items = manifest.items[:5]
+
+     downloader = IIIFDownloader(manifest)
+     downloader.save_maps()
+
+If you have already downloaded all of the images and only want to work with some of them, move the png files you don't need out of your ``maps`` directory (use the ``iiif_image_id`` column in ``metadata.csv`` to find which file is which sheet), or, when you load your maps in the next step, pass a wildcard path that matches only the files you want (e.g. ``"./maps/*seq-1..png"``).
