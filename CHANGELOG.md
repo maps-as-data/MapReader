@@ -17,6 +17,7 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
 - `AnnotationsLoader.show_patch` and `review_labels` now raise `FileNotFoundError` for a missing image instead of failing with `UnboundLocalError` (or `AttributeError` on Python < 3.11) ([#654](https://github.com/maps-as-data/MapReader/pull/654))
 - `ClassifierContainer` now raises a clear `AttributeError` when a model's output is neither a tensor nor has `logits`, instead of an error about a missing `message` attribute ([#654](https://github.com/maps-as-data/MapReader/pull/654))
 - `Annotator` no longer reports every metadata problem (e.g. an unsupported file type) as "metadata file not found"; only a missing file raises `FileNotFoundError` ([#654](https://github.com/maps-as-data/MapReader/pull/654))
