@@ -23,6 +23,15 @@ from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from
 from .dataclasses import GeoPrediction, ParentPrediction, PatchPrediction
 
 
+def _line_from_wkt(wkt):
+    """Parse a WKT line, giving None for a missing line (None or NaN)."""
+    if isinstance(wkt, str):
+        return from_wkt(wkt)
+    if wkt is None or (isinstance(wkt, float) and np.isnan(wkt)):
+        return None
+    return wkt
+
+
 class DetRunner:
     def __init__() -> None:
         """Initialise the DetRunner class."""
@@ -139,8 +148,8 @@ class DetRunner:
                 )
                 for k in preds.keys()
             )
-            # drop empty cols
-            preds_df.dropna(inplace=True, axis=1)
+            # drop empty cols (e.g. text for detection-only models)
+            preds_df.dropna(how="all", axis=1, inplace=True)
 
             if "crs" in preds_df.columns:
                 # get the crs (should be the same for all)
@@ -772,7 +781,9 @@ class DetRunner:
 
         preds_df = self._dict_to_dataframe(self.geo_predictions)
         preds_df.drop(
-            columns=["pixel_geometry", "pixel_line", "line"], inplace=True
+            columns=["pixel_geometry", "pixel_line", "line"],
+            inplace=True,
+            errors="ignore",
         )  # drop other geometry since we can't have more than one geometry columns
 
         return preds_df[preds_df["image_id"] == parent_id].explore(
@@ -813,11 +824,11 @@ class DetRunner:
         # convert lines to shapely geometry
         # if line and pixel_line are not in the columns, add them as None values
         if "line" in preds_df.columns:
-            preds_df["line"] = preds_df["line"].apply(lambda x: from_wkt(x))
+            preds_df["line"] = preds_df["line"].apply(_line_from_wkt)
         else:
             preds_df["line"] = None
         if "pixel_line" in preds_df.columns:
-            preds_df["pixel_line"] = preds_df["pixel_line"].apply(lambda x: from_wkt(x))
+            preds_df["pixel_line"] = preds_df["pixel_line"].apply(_line_from_wkt)
         else:
             preds_df["pixel_line"] = None
 
@@ -923,7 +934,7 @@ class DetRunner:
             # if line and pixel_line are not in the columns, add them as None values
             if "pixel_line" in patch_preds.columns:
                 patch_preds["pixel_line"] = patch_preds["pixel_line"].apply(
-                    lambda x: from_wkt(x)
+                    _line_from_wkt
                 )
             else:
                 patch_preds["pixel_line"] = None
@@ -1170,18 +1181,21 @@ class DetRecRunner(DetRunner):
                     crs = self.parent_df.loc[parent_id, "crs"]
 
                     # convert line
-                    line = instance.pixel_line
+                    if instance.pixel_line is not None:
+                        line = instance.pixel_line
 
-                    xx, yy = (np.array(i) for i in line.xy)
-                    xx = (
-                        xx * self.parent_df.loc[parent_id, "dlon"]
-                        + self.parent_df.loc[parent_id, "coordinates"][0]
-                    )
-                    yy = (
-                        self.parent_df.loc[parent_id, "coordinates"][3]
-                        - yy * self.parent_df.loc[parent_id, "dlat"]
-                    )
-                    parent_line_geo = LineString(zip(xx, yy))
+                        xx, yy = (np.array(i) for i in line.xy)
+                        xx = (
+                            xx * self.parent_df.loc[parent_id, "dlon"]
+                            + self.parent_df.loc[parent_id, "coordinates"][0]
+                        )
+                        yy = (
+                            self.parent_df.loc[parent_id, "coordinates"][3]
+                            - yy * self.parent_df.loc[parent_id, "dlat"]
+                        )
+                        parent_line_geo = LineString(zip(xx, yy))
+                    else:
+                        parent_line_geo = None
 
                     geo_search_results[parent_id].append(
                         GeoPrediction(
@@ -1224,7 +1238,9 @@ class DetRecRunner(DetRunner):
         geo_search_results = self._get_geo_search_results()
         geo_df = self._dict_to_dataframe(geo_search_results)
         geo_df.drop(
-            columns=["pixel_geometry", "pixel_line", "line"], inplace=True
+            columns=["pixel_geometry", "pixel_line", "line"],
+            inplace=True,
+            errors="ignore",
         )  # drop other geometry since we can't have more than one geometry columns
 
         return geo_df[geo_df["image_id"] == parent_id].explore(
