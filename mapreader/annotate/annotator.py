@@ -477,9 +477,7 @@ class Annotator:
         """
 
         def check_eligibility(row):
-            if row.label not in [np.nan, None]:
-                return False
-
+            # labelled rows are already removed from ``queue_df`` below
             if self._filter_for is None:
                 test = [
                     row[col] >= min_value for col, min_value in self._min_values.items()

@@ -543,3 +543,23 @@ def test_add_annotation(load_dfs):
     assert annotator.patch_df.loc[patch, "label"] == "a"
     assert annotator.current_index != patch_idx
     assert os.path.isfile(annotator.annotations_file)
+
+
+def test_custom_label_col(load_dfs):
+    parent_df, patch_df, tmp_path = load_dfs
+    assert "label" not in patch_df.columns
+    annotator = Annotator(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["a", "b"],
+        label_col="my_label",
+        annotations_dir=f"{tmp_path}/annotations/",
+        auto_save=False,
+    )
+    assert len(annotator._get_queue()) == 9  # used to raise AttributeError
+    annotator.annotate()
+    patch = annotator._queue[0]
+    annotator._add_annotation("a")
+    assert annotator.patch_df.loc[patch, "my_label"] == "a"
+    assert "label" not in annotator.patch_df.columns
+    assert len(annotator._get_queue()) == 8
