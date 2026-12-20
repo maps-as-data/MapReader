@@ -22,7 +22,6 @@ _Add new changes here_
 - `ClassifierContainer` raises a meaningful error when a model's output has no `logits`, instead of an `AttributeError` about `.message` ([#655](https://github.com/maps-as-data/MapReader/pull/655))
 - `Annotator` no longer reports every invalid metadata file as "not found" ([#655](https://github.com/maps-as-data/MapReader/pull/655))
 - `MapImages.patchify_all` no longer prints each image path when `verbose=False` and logs "Patchifying None" when `verbose=True` ([#655](https://github.com/maps-as-data/MapReader/pull/655))
-- `process.preprocess` no longer uses `distutils` (removed in Python 3.12) and warns clearly when `gdal_translate` is missing ([#655](https://github.com/maps-as-data/MapReader/pull/655))
 
 ### Added
 
