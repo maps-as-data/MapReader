@@ -17,7 +17,6 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- `Annotator` no longer raises an `AttributeError` when `label_col` is set to something other than `"label"`
 
 ### Added
 
