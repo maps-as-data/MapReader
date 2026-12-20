@@ -37,6 +37,15 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
+      # Estimate the energy used by each part of the CI run (see #571)
+      - name: Start energy measurement
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: start-measurement
+          # Don't send measurements to the Green Coding API
+          send-data: false
+        continue-on-error: true
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -78,6 +87,13 @@ jobs:
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/MapTextPipeline.git'
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter' # install the wordspotter package
 
+      - name: Measure energy (install dependencies)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "install dependencies"
+        continue-on-error: true
+
       - name: Clone DPText-DETR
         run: |
           git clone https://github.com/maps-as-data/DPText-DETR.git
@@ -99,6 +115,28 @@ jobs:
           hf download rwood-97/WordSpotter_finetune_v2 config_96voc.yaml --local-dir wordspotter_finetune_v2
           hf download rwood-97/WordSpotter_finetune_v2 model.pth --local-dir wordspotter_finetune_v2/finetune_v2
 
+      - name: Measure energy (download models)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "clone repos and download models"
+        continue-on-error: true
+
       - name: Test with pytest
         run: |
           python -m pytest ./tests/test_text_spotting/ --durations=15
+
+      - name: Measure energy (tests)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "pytest"
+        if: always()
+        continue-on-error: true
+
+      - name: Show energy results
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: display-results
+        if: always()
+        continue-on-error: true
