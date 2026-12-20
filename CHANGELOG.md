@@ -4,11 +4,10 @@
 
 The following table shows which versions of MapReader are compatible with which versions of python:
 
-| Python    | MapReader         |
-|-----------|-------------------|
-| 3.10+     | > v1.8.3          |
-| 3.9+      | v1.2.0 - v1.8.3   |
-| 3.8-3.11  | <= v.1.1.5        |
+| Python    | MapReader  |
+|-----------|------------|
+| 3.9+      | v1.2.0     |
+| 3.8-3.11  | <= v.1.1.5 |
 
 ---
 
