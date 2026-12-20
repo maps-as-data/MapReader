@@ -17,7 +17,6 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- Add `--no-build-isolation` to text spotting install instructions, required by recent versions of pip ([#578](https://github.com/maps-as-data/MapReader/issues/578))
 
 ### Added
 
