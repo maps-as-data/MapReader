@@ -1,9 +1,9 @@
-Conda and python virtual environments
-======================================
+Python virtual environments (uv, conda and venv)
+=================================================
 
 A virtual environment is a way to create an isolated environment in which you can install specific versions of packages and dependencies for your Python projects.
 This is useful because it allows you to avoid conflicts between different projects that may require different versions of the same package.
-In the installation instructions provided, there are two methods for setting up a virtual environment for MapReader: using Anaconda (also known as conda) or using venv, which is Python's native way of handling virtual environments.
+In the installation instructions provided, there are three methods for setting up a virtual environment for MapReader: using uv (recommended), using Anaconda (also known as conda), or using venv, which is Python's native way of handling virtual environments.
 
 Benefits of using virtual environments
 --------------------------------------
@@ -12,6 +12,36 @@ Benefits of using virtual environments
 - **Dependency management**: You can specify the exact versions of packages that your project depends on, making it easier to reproduce your environment on different machines.
 - **Sandboxing**: Virtual environments provide a sandboxed environment for your project, so you can experiment with different packages and configurations without affecting your system Python installation.
 - **Reproducibility**: By using virtual environments, you can ensure that your project will run the same way on different machines, regardless of the system Python installation or other dependencies.
+
+Creating a virtual environment with uv
+--------------------------------------
+
+`uv <https://docs.astral.sh/uv/>`__ is a fast tool for managing Python versions, virtual environments and packages.
+Unlike venv, it can download Python for you, and it installs packages much faster than ``pip`` or ``conda``.
+
+To create a virtual environment with uv, go to your project folder and use the following command:
+
+.. code-block:: bash
+
+    uv venv --python 3.12
+
+This will create a new virtual environment in a folder called ``.venv`` inside your current folder, using Python 3.12.
+
+To activate the virtual environment, you can use the following command (on Windows, use ``.venv\Scripts\activate``):
+
+.. code-block:: bash
+
+    source .venv/bin/activate
+
+Once the virtual environment is activated, you can install packages using ``uv pip install``, and they will be installed in the virtual environment rather than the system Python installation.
+
+To deactivate the virtual environment, you can use the following command:
+
+.. code-block:: bash
+
+    deactivate
+
+For more information, see the `uv documentation <https://docs.astral.sh/uv/pip/environments/>`__.
 
 Creating a virtual environment with conda
 ------------------------------------------
@@ -75,10 +105,11 @@ For more information on using virtual environments in Python, you can refer to t
 Additional Resources
 --------------------
 
-Here are some resources to help you get started with virtual environments and Anaconda:
+Here are some resources to help you get started with virtual environments:
 
 - `Getting started with python environments (using conda) <https://towardsdatascience.com/getting-started-with-python-environments-using-conda-32e9f2779307>`__
 - `Why you need python environments and how to manage them with conda <https://www.freecodecamp.org/news/why-you-need-python-environments-and-how-to-manage-them-with-conda-85f155f4353c/>`__
+- `uv: Python environments <https://docs.astral.sh/uv/pip/environments/>`__
 - `Virtual environments and packages <https://docs.python.org/3/tutorial/venv.html>`__
 
 .. more??

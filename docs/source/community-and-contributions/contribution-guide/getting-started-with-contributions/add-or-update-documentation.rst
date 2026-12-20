@@ -17,11 +17,10 @@ To do this (assuming you have installed MapReader from source, as per our :doc:`
 
 .. code-block:: bash
 
-    conda activate mapreader
-    pip install sphinx
-    pip install -r MapReader/docs/requirements.txt
+    source .venv/bin/activate # or, if you use conda: conda activate mapreader
+    uv pip install sphinx -r MapReader/docs/requirements.txt
 
-.. note:: You may need to change the file path depending on where your MapReader directory is saved.
+.. note:: You may need to change the file path depending on where your MapReader directory is saved. If you don't use uv, replace ``uv pip`` with ``pip``.
 
 Writing in reStructuredText
 ---------------------------
