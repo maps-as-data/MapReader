@@ -20,7 +20,6 @@ _Add new changes here_
 
 ### Added
 
-- Added tests for running text spotting conversions twice ([#591](https://github.com/maps-as-data/MapReader/pull/591))
 - Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
 - Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
 - Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
