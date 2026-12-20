@@ -17,7 +17,6 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- `IIIFDownloader` now saves images under the same filename whether their IIIF id starts with `http://` or `https://`
 
 ### Added
 
