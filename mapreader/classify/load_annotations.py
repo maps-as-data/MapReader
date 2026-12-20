@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import re
@@ -20,6 +21,8 @@ from torchvision.transforms import Compose
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
 
 from .datasets import PatchContextDataset, PatchDataset
+
+logger = logging.getLogger(__name__)
 
 
 class AnnotationsLoader:
@@ -98,17 +101,13 @@ class AnnotationsLoader:
         if not self.patch_paths_col:
             self.patch_paths_col = patch_paths_col
         elif self.patch_paths_col != patch_paths_col:
-            print(
-                f'[WARNING] Patch paths column was previously "{self.patch_paths_col}, but will now be set to {patch_paths_col}.'
-            )
+            logger.warning(f'Patch paths column was previously "{self.patch_paths_col}, but will now be set to {patch_paths_col}.')
             self.patch_paths_col = patch_paths_col
 
         if not self.label_col:
             self.label_col = label_col
         elif self.label_col != label_col:
-            print(
-                f'[WARNING] Label column was previously "{self.label_col}, but will now be set to {label_col}.'
-            )
+            logger.warning(f'Label column was previously "{self.label_col}, but will now be set to {label_col}.')
             self.label_col = label_col
 
         if isinstance(annotations, (str, pathlib.Path)):
@@ -199,7 +198,7 @@ class AnnotationsLoader:
         """
 
         if re.search(r"\..?sv$", str(annotations)):
-            print(f'[INFO] Reading "{annotations}"')
+            logger.info(f'Reading "{annotations}"')
             annotations = load_from_csv(
                 annotations,
                 delimiter=delimiter,
@@ -255,10 +254,8 @@ class AnnotationsLoader:
                 for broken_path in broken_paths:
                     f.write(f"{broken_path}\n")
 
-            print(
-                f"[WARNING] {len(broken_paths)} files cannot be found.\n\
-Check '{os.path.abspath('broken_paths.txt')}' for more details and, if possible, update your file paths using the 'images_dir' argument."
-            )
+            logger.warning(f"{len(broken_paths)} files cannot be found.\n\
+Check '{os.path.abspath('broken_paths.txt')}' for more details and, if possible, update your file paths using the 'images_dir' argument.")
 
             if remove_broken:
                 if len(self.annotations) == 0:
@@ -267,16 +264,12 @@ Check '{os.path.abspath('broken_paths.txt')}' for more details and, if possible,
 Please check your files exist and, if possible, update your file paths using the 'images_dir' argument."
                     )
                 else:
-                    print(
-                        f"[INFO] Annotations with broken file paths have been removed.\n\
-Number of annotations remaining: {len(self.annotations)}"
-                    )
+                    logger.info(f"Annotations with broken file paths have been removed.\n\
+Number of annotations remaining: {len(self.annotations)}")
 
             else:  # raise error for 'remove_broken=False'
                 if ignore_broken:
-                    print(
-                        f"[WARNING] Continuing with {len(broken_paths)} broken file paths."
-                    )
+                    logger.warning(f"Continuing with {len(broken_paths)} broken file paths.")
                 else:
                     raise ValueError(
                         f"[ERROR] {len(broken_paths)} files cannot be found."
@@ -325,7 +318,7 @@ Please check your image paths in your annonations.csv file and update them if ne
         if len(self.annotations) == 0:
             raise ValueError("[ERROR] No annotations loaded.")
 
-        print(f"[INFO] Unique labels: {self.unique_labels}")
+        logger.info(f"Unique labels: {self.unique_labels}")
 
     def review_labels(
         self,
@@ -523,7 +516,7 @@ Please check your image paths and update them if necessary.'
         annot2plot = self.annotations[self.annotations[self.label_col] == label_to_show]
 
         if len(annot2plot) == 0:
-            print(f'[INFO] No annotations found for label "{label_to_show}".')
+            logger.info(f'No annotations found for label "{label_to_show}".')
             return
 
         annot2plot = annot2plot.sample(frac=1)
@@ -811,16 +804,14 @@ Please check your image paths and update them if necessary.'
         ``sampler`` will only be applied to the training dataset (datasets["train"]).
         """
         if not self.datasets:
-            print(
-                "[INFO] Creating datasets using default train/val/test split of 0.7:0.15:0.15 and default transformations."
-            )
+            logger.info("Creating datasets using default train/val/test split of 0.7:0.15:0.15 and default transformations.")
             self.create_datasets()
 
         datasets = self.datasets
 
         if isinstance(sampler, str):
             if sampler == "default":
-                print("[INFO] Using default sampler.")
+                logger.info("Using default sampler.")
                 sampler = self._define_sampler()
             else:
                 raise ValueError(
@@ -828,7 +819,7 @@ Please check your image paths and update them if necessary.'
                 )
 
         if sampler and shuffle:
-            print("[INFO] ``sampler`` is defined so train dataset will be un-shuffled.")
+            logger.info("``sampler`` is defined so train dataset will be un-shuffled.")
 
         dataloaders = {
             set_name: DataLoader(
