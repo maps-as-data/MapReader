@@ -17,6 +17,7 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- `Annotator` no longer reports a missing metadata file when the file exists but its contents are wrong (e.g. no metadata for some images); the original error is now shown ([#429](https://github.com/maps-as-data/MapReader/issues/429))
 
 ### Added
 
