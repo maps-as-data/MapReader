@@ -8,6 +8,9 @@ on:
     tags-ignore:
       - v*
 
+permissions:
+  contents: read
+
 jobs:
   build-and-publish:
     name: Publish all Python 🐍 distributions 📦 to Test PyPI
