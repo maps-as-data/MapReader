@@ -11,20 +11,11 @@ The following table shows which versions of MapReader are compatible with which 
 
 ---
 
-## Pre-release
-_Add new changes here_
+## Unreleased changes
 
-### Fixed
+Changes that have not been released yet are kept as separate files in the [`changes/`](changes/) folder, one per pull request, and are added to this file when a new version is released. See [`changes/README.md`](changes/README.md) for how to add one.
 
-- Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
-
-### Added
-
-- Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
-- Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
-- Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
-
+<!-- towncrier release notes start -->
 ## [v1.8.3](https://github.com/Living-with-machines/MapReader/releases/tag/v1.8.3) (2026-09-13)
 
 ### Fixed
