@@ -18,6 +18,11 @@ To install ``mapreader`` without the text spotting dependencies (i.e. just the c
 
    pip install mapreader
 
+Here's what that looks like in the terminal (the download step is sped up):
+
+.. asciinema:: 2-install-pypi.cast
+   :speed: 2
+
 .. note:: To install the dev dependencies too, use ``pip install "mapreader[dev]"``.
 
 Method 2: Install from source

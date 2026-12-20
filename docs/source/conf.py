@@ -33,6 +33,7 @@ extensions = [
     "sphinx.ext.todo",
     "sphinx_togglebutton",
     "sphinxemoji.sphinxemoji",
+    "sphinxcontrib.asciinema",
 ]
 
 templates_path = ["_templates"]
@@ -68,6 +69,17 @@ autoapi_add_toctree_entry = False
 napoleon_numpy_docstring = True
 napoleon_include_private_with_doc = True
 napoleon_include_special_with_doc = True
+
+# -- asciinema (terminal recordings, see docs/casts/) --
+# Note: options are written into JS as bare keys, so avoid hyphenated ones here
+# (the idle time limit is already stored in each .cast file).
+sphinxcontrib_asciinema_defaults = {
+    "path": "/_static/casts",
+    "preload": 1,
+    "fit": "width",
+    # A time past the end clamps to the last frame, which previews every command.
+    "poster": "npt:9:59",
+}
 
 # -- todo --
 todo_include_todos = False
