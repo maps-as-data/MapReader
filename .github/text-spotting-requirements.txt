@@ -1,0 +1,5 @@
+git+https://github.com/facebookresearch/detectron2.git@8b61e102e7708427e039ecd9691bf159f4d34e5d
+git+https://github.com/maps-as-data/DeepSolo.git@22b95e554ed13ee1166edf6159814c28d43a3f1e
+git+https://github.com/maps-as-data/DPText-DETR.git@490b5484d2ed65973395c3ee3034a578b9c03839
+git+https://github.com/maps-as-data/MapTextPipeline.git@27351a1b39f5b751c562e729aebbe28e1da3d7a3
+git+https://github.com/maps-as-data/Self-Sequencer.git@8efe011b92896ddf894c109f41fd29161477e0b7#subdirectory=WordSpotter

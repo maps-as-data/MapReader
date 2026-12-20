@@ -16,6 +16,10 @@ on:
   push:
     branches:
       - main
+  # Run weekly, to keep the cache of built wheels from expiring and to catch
+  # changes outside MapReader (e.g. runner images or models) that break the tests
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 # Cancel existing tests on the same PR if a new commit is added to a pull request
@@ -37,12 +41,10 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
-      # Estimate the energy used by each part of the CI run (see #571)
       - name: Start energy measurement
         uses: green-coding-solutions/eco-ci-energy-estimation@v7
         with:
           task: start-measurement
-          # Don't send measurements to the Green Coding API
           send-data: false
         continue-on-error: true
 
@@ -50,20 +52,15 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Free disk space (Ubuntu)
-        if: runner.os == 'Linux'
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo apt-get clean
-          df -h
-
       - name: Set up Python 3.11
         uses: actions/setup-python@v7
         with:
           python-version: 3.11
+          # Caches pip downloads
+          cache: pip
+          cache-dependency-path: |
+            setup.py
+            .github/text-spotting-requirements.txt
 
       - name: Install ninja-build tool
         uses: seanmiddleditch/gha-setup-ninja@v5
@@ -77,16 +74,35 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --no-cache-dir wheel
-          python -m pip install --no-cache-dir numpy==1.26.4 torch==2.12.0 torchvision==0.27.0 -f https://download.pytorch.org/whl/torch_stable.html
-          python -m pip install --no-cache-dir ".[dev]"
-          python -m pip install --no-cache-dir pytest-cov
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git'
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/DeepSolo.git'
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/DPText-DETR.git'
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/MapTextPipeline.git'
-          python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter' # install the wordspotter package
+          python -m pip install wheel
+          python -m pip install numpy==1.26.4 torch==2.12.0 torchvision==0.27.0 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          python -m pip install ".[dev]"
+          python -m pip install pytest-cov
 
+      # The text spotting packages are compiled from source (pinned in
+      # .github/text-spotting-requirements.txt), so cache the built wheels
+      - name: Cache text spotting wheels
+        id: ts-wheels
+        uses: actions/cache@v6
+        with:
+          path: ts-wheels
+          key: ts-wheels-${{ runner.os }}-py3.11-torch2.12.0-${{ hashFiles('.github/text-spotting-requirements.txt') }}
+
+      - name: Build text spotting wheels
+        if: steps.ts-wheels.outputs.cache-hit != 'true'
+        run: |
+          # build one at a time, installing each, as later packages build against detectron2
+          while read -r spec; do
+            python -m pip wheel --no-deps --no-build-isolation -w ts-wheels "$spec"
+            python -m pip install ts-wheels/*.whl
+          done < .github/text-spotting-requirements.txt
+
+      - name: Install text spotting packages
+        run: |
+          python -m pip install ts-wheels/*.whl
+
+      # The configs are needed for the tests; keep these commits the same as in
+      # .github/text-spotting-requirements.txt
       - name: Measure energy (install dependencies)
         uses: green-coding-solutions/eco-ci-energy-estimation@v7
         with:
@@ -97,14 +113,17 @@ jobs:
       - name: Clone DPText-DETR
         run: |
           git clone https://github.com/maps-as-data/DPText-DETR.git
+          git -C DPText-DETR checkout -q 490b5484d2ed65973395c3ee3034a578b9c03839
 
       - name: Clone DeepSolo
         run: |
           git clone https://github.com/maps-as-data/DeepSolo.git
+          git -C DeepSolo checkout -q 22b95e554ed13ee1166edf6159814c28d43a3f1e
 
       - name: Clone MapTextPipeline
         run: |
           git clone https://github.com/maps-as-data/MapTextPipeline.git
+          git -C MapTextPipeline checkout -q 27351a1b39f5b751c562e729aebbe28e1da3d7a3
 
       - name: Hugging Face CLI
         run: |
