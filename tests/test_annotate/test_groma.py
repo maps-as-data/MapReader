@@ -817,3 +817,41 @@ def test_sample_blind(map_dfs):
 
     with pytest.raises(ValueError, match="unlabelled"):
         groma.sample_blind(n=100, resample=True)
+
+
+def test_from_folder(tmp_path):
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    for name, colour in [("map_a.png", "red"), ("map_b.png", "blue")]:
+        Image.new("RGB", (60, 40), colour).save(maps / name)
+    groma = Groma.from_folder(
+        maps,
+        labels=["red", "blue"],
+        patch_size=20,
+        patches_dir=tmp_path / "patches",
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    assert len(groma) == 12
+    assert sorted(groma._view.parent_ids) == ["map_a.png", "map_b.png"]
+
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(FileNotFoundError, match="No map images"):
+        Groma.from_folder(tmp_path / "empty", labels=["a"])
+
+
+def test_helpful_errors(map_dfs):
+    _, patch_df, _ = map_dfs
+    moved = patch_df.assign(image_path=lambda df: df["image_path"] + ".moved")
+    with pytest.raises(
+        FileNotFoundError, match="24 of 24 patch images cannot be found"
+    ):
+        Groma(patch_df=moved, labels=["a"])
+    with pytest.raises(ValueError, match="convert_images"):
+        Groma(patch_df=patch_df.drop(columns="parent_id"), labels=["a"])
+
+
+def test_intro_shown_until_seen(groma):
+    assert groma.settings["seen_intro"] is False
+    groma.settings = {"seen_intro": True}
+    assert groma.settings["seen_intro"] is True

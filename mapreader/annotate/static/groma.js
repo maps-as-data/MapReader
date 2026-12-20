@@ -24,6 +24,7 @@ const KEYS_HELP = [
   ["[ ]", "previous / next page (review)"],
   ["enter", "show on map (review)"],
   ["esc", "clear selection"],
+  ["?", "welcome / help"],
 ];
 
 function rgba(hex, alpha) {
@@ -57,6 +58,7 @@ function render({ model, el }) {
   const nextButton = h("button", { class: "groma-btn", title: "Jump to the patch augur is least sure about (n)" }, "Next \u2192");
   const undoButton = h("button", { class: "groma-btn", title: "Undo (z)" }, "Undo");
   const gear = h("button", { class: "groma-btn groma-gear", title: "Settings" }, "\u2699");
+  const helpButton = h("button", { class: "groma-btn", title: "Welcome and help (?)" }, "?");
   const viewMap = h("button", { class: "groma-seg on" }, "Map");
   const viewReview = h("button", { class: "groma-seg", title: "Check and correct labels in a grid (r)" }, "Review");
 
@@ -72,11 +74,31 @@ function render({ model, el }) {
     acceptView,
     nextButton,
     undoButton,
+    helpButton,
     gear,
   );
 
   const canvas = h("canvas", { class: "groma-canvas" });
-  const stage = h("div", { class: "groma-stage" }, canvas);
+  const intro = h(
+    "div",
+    { class: "groma-intro" },
+    h(
+      "div",
+      { class: "groma-intro-card" },
+      h("h3", {}, "Welcome to Groma"),
+      h(
+        "ol",
+        {},
+        h("li", {}, "Click the map first, so the keys go to Groma. Drag to move, scroll to zoom."),
+        h("li", {}, "Click a square, or hold shift and drag across several, then press a number key (1 is the first label) or click a label above."),
+        h("li", {}, "Press n for the next square worth labelling, and z to undo."),
+        h("li", {}, "Not sure? Press u to mark it unsure. Press c to write a note on why."),
+        h("li", {}, "Once Groma has learned from your labels, faint colours are its suggestions. Check them in Review before trusting them, and use Blind mode for evaluation data."),
+      ),
+      h("button", { class: "groma-btn groma-primary", onclick: () => closeIntro() }, "Got it"),
+    ),
+  );
+  const stage = h("div", { class: "groma-stage" }, canvas, intro);
   const reviewLabel = h("select", { title: "Label" });
   const reviewShow = h(
     "select",
@@ -593,6 +615,17 @@ function render({ model, el }) {
     background: "paper", theme: "light", text_size: "medium", height: 640,
   };
 
+  function closeIntro() {
+    intro.style.display = "none";
+    if (!get("settings").seen_intro) changeSetting("seen_intro", true);
+    root.focus({ preventScroll: true });
+  }
+
+  function openIntro() {
+    if (reviewing) setReviewing(false);
+    intro.style.display = "";
+  }
+
   function toggleSettings(on = !settingsOpen) {
     settingsOpen = on;
     renderSettings();
@@ -888,7 +921,11 @@ function render({ model, el }) {
       else if (e.key === "ArrowUp") moveReviewFocus("up");
       else if (e.key === "ArrowDown") moveReviewFocus("down");
       else handled = false;
-    } else if (e.key === "r") setReviewing(true);
+    } else if (e.key === "?") {
+      if (intro.style.display === "none") openIntro();
+      else closeIntro();
+    } else if (intro.style.display !== "none" && (e.key === "Escape" || e.key === "Enter")) closeIntro();
+    else if (e.key === "r") setReviewing(true);
     else if (/^[1-9]$/.test(e.key) && Number(e.key) <= labels.length) sendLabel(Number(e.key) - 1);
     else if (e.key === "0" || e.key === "Backspace" || e.key === "Delete") sendClear();
     else if (e.key === "a") sendAccept(targets());
@@ -933,6 +970,7 @@ function render({ model, el }) {
   nextButton.addEventListener("click", () => model.send({ kind: "next" }));
   undoButton.addEventListener("click", () => model.send({ kind: "undo" }));
   gear.addEventListener("click", () => toggleSettings());
+  helpButton.addEventListener("click", openIntro);
   unsureButton.addEventListener("click", () => {
     const focus = get("_focus");
     if (focus >= 0) model.send({ kind: "flag", cells: [focus] });
@@ -996,6 +1034,7 @@ function render({ model, el }) {
   resize.observe(stage);
 
   review.style.display = "none";
+  intro.style.display = get("settings").seen_intro ? "none" : "";
   applySettings();
   renderSettings();
   loadOverview();

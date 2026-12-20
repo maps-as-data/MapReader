@@ -238,7 +238,9 @@ class Groma:
             raise ValueError("[ERROR] ``labels`` must be a list.")
         labels = sorted(set(labels), key=labels.index)
         if not 0 < len(labels) <= 9:
-            raise ValueError("[ERROR] ``labels`` must have between 1 and 9 labels.")
+            raise ValueError(
+                '[ERROR] ``labels`` must have between 1 and 9 labels, e.g. ``labels=["railspace", "no"]``.'
+            )
         if mode not in ["suggest", "blind"]:
             raise ValueError('[ERROR] ``mode`` must be "suggest" or "blind".')
 
@@ -248,8 +250,19 @@ class Groma:
         for col in [patch_paths_col, "parent_id", "pixel_bounds"]:
             if col not in patch_df.columns:
                 raise ValueError(
-                    f"[ERROR] Your patch DataFrame does not have the column: {col}."
+                    f"[ERROR] Your patch DataFrame does not have the column: {col}. "
+                    "Make it with ``MapImages.convert_images()`` after patchifying your maps, "
+                    "or let ``Groma.from_folder()`` do all of this for you."
                 )
+        missing = [
+            path for path in patch_df[patch_paths_col] if not os.path.exists(str(path))
+        ]
+        if missing:
+            raise FileNotFoundError(
+                f"[ERROR] {len(missing)} of {len(patch_df)} patch images cannot be found, "
+                f"e.g. {missing[0]}. If the files were moved, update the ``{patch_paths_col}`` "
+                "column (or run Groma from the folder the paths are relative to)."
+            )
         if parent_df is not None:
             parent_df = self._load_df(parent_df, "parent_df")
 
@@ -346,6 +359,64 @@ class Groma:
         self.retrain()
         self._push_codebook()
         self._show_parent(parent_ids[0])
+
+    @classmethod
+    def from_folder(
+        cls,
+        path: str | pathlib.Path,
+        labels: list,
+        patch_size: int = 100,
+        metadata: str | pathlib.Path | pd.DataFrame | None = None,
+        patches_dir: str | pathlib.Path | None = None,
+        **kwargs,
+    ) -> Groma:
+        """
+        Loads maps from a folder, cuts them into patches and opens Groma on them:
+        the quickest way to start annotating.
+
+        Parameters
+        ----------
+        path : str or pathlib.Path
+            Folder of map images, or a path with wildcards (e.g.
+            ``"maps/*.tif"``).
+        labels : list
+            The labels to annotate with (at most 9).
+        patch_size : int, optional
+            Size of the patches in pixels, by default 100.
+        metadata : str, pathlib.Path, pandas.DataFrame or None, optional
+            Metadata for the maps (e.g. ``name``, ``url``, ``published_date``,
+            ``coordinates``), as for ``MapImages.add_metadata()``. By default
+            None.
+        patches_dir : str, pathlib.Path or None, optional
+            Where to save the patches. If None, ``./patches_<patch_size>``. By
+            default None.
+        **kwargs
+            Other arguments for ``Groma`` (e.g. ``username``, ``task_name``,
+            ``codebook``).
+
+        Returns
+        -------
+        Groma
+            The annotator. Show it by putting it on the last line of a cell.
+        """
+        from ..load.loader import loader
+
+        try:
+            maps = loader(str(path))
+        except ValueError:
+            maps = None
+        if maps is None or not maps.list_parents():
+            raise FileNotFoundError(
+                f"[ERROR] No map images found at {path}. Give a folder of images, "
+                'or a path with wildcards such as "maps/*.tif".'
+            )
+        if metadata is not None:
+            maps.add_metadata(metadata)
+        if patches_dir is None:
+            patches_dir = f"./patches_{patch_size}"
+        maps.patchify_all(patch_size=patch_size, path_save=str(patches_dir))
+        parent_df, patch_df = maps.convert_images()
+        return cls(patch_df=patch_df, parent_df=parent_df, labels=labels, **kwargs)
 
     def __len__(self):
         return len(self.patch_df)
