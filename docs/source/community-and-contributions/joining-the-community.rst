@@ -11,4 +11,4 @@ You can also get in touch with the MapReader team personally by:
 
 - Tagging us on Github (find our Github handles `here <https://github.com/Living-with-machines/MapReader/blob/main/ways_of_working.md>`__).
 - Messaging us on Slack.
-- Emailing Katie McDonough at k.mcdonough@lancaster.ac.uk.
+- Emailing Katie McDonough at kmcdonou@andrew.cmu.edu.
