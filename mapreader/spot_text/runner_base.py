@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import re
@@ -21,6 +22,8 @@ from mapreader.utils.iiif_annotations import build_web_annotation, save_web_anno
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
 
 from .dataclasses import GeoPrediction, ParentPrediction, PatchPrediction
+
+logger = logging.getLogger(__name__)
 
 
 class DetRunner:
@@ -49,7 +52,7 @@ class DetRunner:
             self.patch_df = patch_df
 
         elif isinstance(patch_df, (str, pathlib.Path)):
-            print(f'[INFO] Reading "{patch_df}"')
+            logger.info(f'Reading "{patch_df}"')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
                     patch_df,
@@ -74,7 +77,7 @@ class DetRunner:
             self.parent_df = parent_df
 
         elif isinstance(parent_df, (str, pathlib.Path)):
-            print(f'[INFO] Reading "{parent_df}"')
+            logger.info(f'Reading "{parent_df}"')
             if re.search(r"\..?sv$", str(parent_df)):
                 self.parent_df = load_from_csv(
                     parent_df,
@@ -102,9 +105,7 @@ class DetRunner:
                 self._add_coord_increments()
                 self.check_georeferencing()
         else:
-            print(
-                "[WARNING] Will not be able to georeference results, please ensure parent_df has 'coordinates' column."
-            )
+            logger.warning("Will not be able to georeference results, please ensure parent_df has 'coordinates' column.")
             self.georeferenced = False
 
     def _add_coord_increments(self):
@@ -468,7 +469,7 @@ class DetRunner:
             )
 
         if self.parent_predictions == {}:
-            print("[INFO] Converting patch pixel bounds to parent pixel bounds.")
+            logger.info("Converting patch pixel bounds to parent pixel bounds.")
             _ = self.convert_to_parent_pixel_bounds()
 
         self.geo_predictions = {}  # reset geo predictions
@@ -544,9 +545,7 @@ class DetRunner:
             Whether to convert the polygons to centroids, by default False.
             NOTE: The original polygon will still be saved as a separate column
         """
-        print(
-            "[WARNING] This method is deprecated and will soon be removed. Use `to_geojson` instead."
-        )
+        logger.warning("This method is deprecated and will soon be removed. Use `to_geojson` instead.")
         self.to_geojson(path_save, centroid)
 
     def to_geojson(
@@ -604,7 +603,7 @@ class DetRunner:
         if not os.path.exists(path_save):
             os.makedirs(path_save)
 
-        print("[INFO] Saving patch predictions.")
+        logger.info("Saving patch predictions.")
         patch_df = self._dict_to_dataframe(self.patch_predictions)
         if centroid:
             patch_df["polygon"] = patch_df["pixel_geometry"]
@@ -614,7 +613,7 @@ class DetRunner:
         patch_df.to_csv(f"{path_save}/patch_predictions.csv")
 
         if self.parent_predictions != {}:
-            print("[INFO] Saving parent predictions.")
+            logger.info("Saving parent predictions.")
             parent_df = self._dict_to_dataframe(self.parent_predictions)
             if centroid:
                 parent_df["polygon"] = parent_df["pixel_geometry"]
@@ -624,7 +623,7 @@ class DetRunner:
             parent_df.to_csv(f"{path_save}/parent_predictions.csv")
 
         if self.geo_predictions != {}:
-            print("[INFO] Saving geo predictions.")
+            logger.info("Saving geo predictions.")
             geo_df = self._dict_to_dataframe(self.geo_predictions)
             if centroid:
                 geo_df["polygon"] = geo_df["geometry"]
@@ -1252,9 +1251,7 @@ class DetRecRunner(DetRunner):
         ValueError
             If no search results are found.
         """
-        print(
-            "[WARNING] This method is deprecated and will soon be removed. Use `search_results_to_geojson` instead."
-        )
+        logger.warning("This method is deprecated and will soon be removed. Use `search_results_to_geojson` instead.")
         self.search_results_to_geojson(path_save, centroid)
 
     def search_results_to_geojson(
