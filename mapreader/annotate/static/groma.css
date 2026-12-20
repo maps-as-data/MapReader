@@ -189,7 +189,7 @@
   padding: 0 4px;
   line-height: 15px;
 }
-.groma-empty { padding: 20px; }
+.groma-empty { padding: 20px; grid-column: 1 / -1; }
 
 .groma-side-main { display: flex; flex-direction: column; gap: 10px; }
 .groma .groma-gear.on { background: var(--groma-ink); border-color: var(--groma-ink); color: var(--groma-paper); }
