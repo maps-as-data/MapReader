@@ -17,12 +17,14 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
+- `SheetDownloader` no longer requires `IMAGEURL` or `WFS_TITLE` fields in metadata, and warns about problems in the metadata file when it is loaded ([#613](https://github.com/maps-as-data/MapReader/issues/613))
 
 ### Added
 
 - Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
 - Add new `WordSpotterRunner` for use with https://github.com/maps-as-data/ToponymExtractor ([#584](https://github.com/maps-as-data/MapReader/pull/584))
 - Add `to_iiif_annotations` method for patch classification and text spotting predictions ([#587](https://github.com/maps-as-data/MapReader/pull/587))
+- Add `create_sheet_metadata`, `create_grid_sheet_metadata` and `validate_sheet_metadata` to help create the metadata file needed by `SheetDownloader` ([#613](https://github.com/maps-as-data/MapReader/issues/613))
 
 ## [v1.8.3](https://github.com/Living-with-machines/MapReader/releases/tag/v1.8.3) (2026-09-13)
 

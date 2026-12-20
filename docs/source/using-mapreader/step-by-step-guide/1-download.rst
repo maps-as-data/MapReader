@@ -32,7 +32,7 @@ SheetDownloader
 ~~~~~~~~~~~~~~~
 
 To download map sheets, you must provide MapReader with a metadata JSON/GeoJSON file, which contains information about your map sheets.
-Guidance on what this metadata file should contain can be found in our :doc:`Input Guidance </using-mapreader/input-guidance/index>`.
+Guidance on what this metadata file should contain, and how to create one for your own collection, can be found in :doc:`/using-mapreader/input-guidance/accessing-maps-via-tileservers`.
 An example is shown below:
 
 .. code-block:: javascript
@@ -76,7 +76,7 @@ e.g. for the OS one-inch maps:
 
      #EXAMPLE
      my_ts = SheetDownloader(
-         metadata_path="~/MapReader/mapreader/worked_examples/persistent_data/metadata_OS_One_Inch_GB_WFS_light.json",
+         metadata_path="~/MapReader/nls_metadata/metadata_OS_One_Inch_GB_WFS_light.json",
          download_url="https://mapseries-tilesets.s3.amazonaws.com/1inch_2nd_ed/{z}/{x}/{y}.png",
      )
 
