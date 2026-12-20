@@ -19,6 +19,7 @@ _Add new changes here_
 - Speed up the text spotting CI: install CPU-only torch, pin the text spotting dependencies to specific commits, cache their built wheels and pip downloads, and run it weekly to keep the cache ([#595](https://github.com/maps-as-data/MapReader/pull/595))
 - Only run the text spotting tests on pull requests that change text spotting code, and run the other unit tests on every pull request, on Python 3.11 and 3.12 since Python 3.9 is no longer available on GitHub's runners ([#592](https://github.com/maps-as-data/MapReader/pull/592))
 - Show the 15 slowest tests in the CI test output ([#592](https://github.com/maps-as-data/MapReader/pull/592))
+- Install the checkout instead of the PyPI release in the integration test workflow ([#659](https://github.com/maps-as-data/MapReader/issues/659))
 
 ### Fixed
 
@@ -27,6 +28,7 @@ _Add new changes here_
 
 ### Added
 
+- Report test coverage in the unit test CI, show it on the run summary page and fail below a minimum ([#659](https://github.com/maps-as-data/MapReader/issues/659))
 - Add eco-ci energy estimation to the unit test and text spotting CI ([#571](https://github.com/maps-as-data/MapReader/issues/571))
 - Add `network` marker for tests that need internet access, which now run weekly in their own workflow, and cache the models used by the unit tests in CI ([#596](https://github.com/maps-as-data/MapReader/pull/596))
 - Add compatibility with TMS tilelayers ([#582](https://github.com/maps-as-data/MapReader/pull/582))
