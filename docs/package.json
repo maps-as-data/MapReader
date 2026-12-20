@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "generate": "python3 scripts/gen_api.py && python3 scripts/gen_changelog.py",
+    "generate": "python3 scripts/gen_api.py && python3 scripts/gen_changelog.py && python3 scripts/gen_notebooks.py",
     "build": "astro build",
     "check-links": "python3 scripts/check_links.py dist",
     "preview": "astro preview",

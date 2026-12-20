@@ -13,7 +13,7 @@ import Card from './ExampleCard.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const href = (link: string) => (link.startsWith('http') ? link : `${base}/${link}`);
 // examples with a notebook open its rendered page in the docs; the page links on to GitHub/Colab/Binder
-const exampleHref = (e: { link: string }) => href(e.link);
+const exampleHref = (e: { id: string; link: string; notebook?: string }) => (e.notebook ? `${base}/examples/${e.id}/` : href(e.link));
 
 const ORDER = ['explore-predictions', 'classification-one-inch', 'text-spotting-one-inch', 'context-classification-one-inch', 'iiif-download', 'plant-phenotype', 'mnist'];
 const examples = (await getCollection('examples'))

@@ -37,7 +37,7 @@ A: Yes. MapReader takes different kinds of input formats for maps. Details are a
 
 **Q: Can the tool download/patchify IIIF maps?**
 
-A: Yes. Since v1.7.0, MapReader can download maps from IIIF servers and patchify them like any other map. See [Downloading maps from IIIF servers](../../using-mapreader/step-by-step-guide/1-download/#downloading-maps-from-iiif-servers), or the [IIIF download example](https://github.com/maps-as-data/mapreader-examples/tree/main/notebooks/geospatial/iiif_download).
+A: Yes. Since v1.7.0, MapReader can download maps from IIIF servers and patchify them like any other map. See [Downloading maps from IIIF servers](../../using-mapreader/step-by-step-guide/1-download/#downloading-maps-from-iiif-servers), or the [IIIF download example](../../examples/iiif-download/).
 
 **Q: Does MapReader have a GUI?**
 

@@ -16,7 +16,7 @@ Needs Node ≥ 22.23 and Python ≥ 3.9.
 cd docs
 npm ci
 python3 -m pip install -r requirements.txt   # Griffe and PyYAML, for the generators
-npm run generate                               # API reference and changelog
+npm run generate                               # API reference, changelog, example notebooks
 npm run dev                                    # http://localhost:4321/
 ```
 
@@ -35,6 +35,7 @@ fails on any broken internal link or `#anchor`.
 | `src/scripts/versions.ts` | The version picker, filled from Read the Docs |
 | `scripts/gen_api.py` → `src/content/docs/api/` | API reference from the docstrings in `../mapreader`, read with [Griffe](https://mkdocstrings.github.io/griffe/) without importing anything |
 | `scripts/gen_changelog.py` → `src/content/docs/reference/changelog.md` | The changelog page, from `../CHANGELOG.md` |
+| `scripts/gen_notebooks.py` → `src/content/docs/examples/<id>.md` | The notebooks in `examples.yaml`, from a shallow clone of [mapreader-examples](https://github.com/maps-as-data/mapreader-examples), with Colab / Binder / GitHub links pinned to that commit |
 | `scripts/check_links.py` | Internal link check, run after every build |
 | `scripts/make_demo_data.py` | Writes the **made-up** predictions used by the map demo (to be replaced by real output) |
 

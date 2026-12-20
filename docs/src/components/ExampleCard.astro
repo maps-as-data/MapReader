@@ -11,7 +11,7 @@ const { e, data = {} } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const href = (link: string) => (link.startsWith('http') ? link : `${base}/${link}`);
 // examples with a notebook open its rendered page in the docs; the page links on to GitHub/Colab/Binder
-const exampleHref = (e: { link: string }) => href(e.link);
+const exampleHref = (e: { id: string; link: string; notebook?: string }) => (e.notebook ? `${base}/examples/${e.id}/` : href(e.link));
 const stages = Object.fromEntries((await getCollection('pipelineStages')).map((s) => [s.id, s.data.title]));
 const attrs = Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]));
 const FORMAT: Record<string, string> = { interactive: 'Interactive', notebook: 'Notebook' };

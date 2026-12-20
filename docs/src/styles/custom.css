@@ -84,7 +84,7 @@ h1#_top {
 	margin-top: 0.6rem;
 }
 
-/* "← All examples" link at the top of example pages */
+/* ---------- rendered example notebooks (scripts/gen_notebooks.py) ---------- */
 .back-link {
 	display: inline-block;
 	font-size: var(--sl-text-sm);
@@ -94,6 +94,91 @@ h1#_top {
 .back-link:hover {
 	color: var(--sl-color-accent);
 }
+.nb-run {
+	margin-top: 1rem !important;
+	padding: 1rem 1.1rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.6rem;
+	background: var(--sl-color-gray-7, var(--sl-color-gray-6));
+}
+.nb-summary {
+	margin: 0 0 0.8rem;
+	color: var(--sl-color-gray-2);
+}
+.nb-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+.nb-btn {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.35rem 0.9rem;
+	border: 1px solid var(--sl-color-gray-4);
+	border-radius: 999px;
+	font-size: var(--sl-text-sm);
+	font-weight: 500;
+	color: var(--sl-color-white);
+	text-decoration: none;
+	background: var(--sl-color-bg);
+}
+.nb-btn:hover {
+	border-color: var(--sl-color-accent);
+	color: var(--sl-color-accent);
+}
+.nb-btn.primary {
+	background: var(--sl-color-accent);
+	border-color: var(--sl-color-accent);
+	color: var(--sl-color-black);
+}
+:root[data-theme='light'] .nb-btn.primary {
+	color: white;
+}
+.nb-btn.primary:hover {
+	background: var(--sl-color-accent-high);
+	color: var(--sl-color-black);
+}
+.nb-note {
+	margin: 0.8rem 0 0;
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-3);
+}
+.nb-how {
+	margin-top: 1rem;
+	font-size: var(--sl-text-sm);
+}
+.nb-how summary {
+	cursor: pointer;
+	font-weight: 500;
+	color: var(--sl-color-gray-2);
+}
+.nb-output {
+	margin-top: 0.25rem;
+	border-left: 3px solid var(--sl-color-gray-5);
+	padding-left: 0.75rem;
+}
+.nb-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 1.5rem;
+	margin: 0 0 0.9rem;
+	font-size: var(--sl-text-xs);
+}
+.nb-facts div {
+	display: flex;
+	gap: 0.4rem;
+}
+.nb-facts dt {
+	font-weight: 600;
+	color: var(--sl-color-gray-3);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.nb-facts dd {
+	margin: 0;
+	color: var(--sl-color-gray-2);
+}
+
 /* version picker (src/scripts/versions.ts) */
 .mr-version-select {
 	display: inline-flex;

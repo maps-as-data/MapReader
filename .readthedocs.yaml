@@ -11,7 +11,7 @@ build:
   commands:
     - python -m pip install -r docs/requirements.txt
     - cd docs && npm ci
-    # API reference and changelog page, generated into docs/src/content/
+    # API reference, changelog page and example notebooks, generated into docs/src/content/
     - cd docs && npm run generate
     - cd docs && npm run build
     - cd docs && npm run check-links

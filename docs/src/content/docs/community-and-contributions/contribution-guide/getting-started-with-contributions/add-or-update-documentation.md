@@ -95,7 +95,7 @@ From the `docs/` folder:
 ```bash
 npm ci
 python3 -m pip install -r requirements.txt
-npm run generate   # the API reference and changelog
+npm run generate   # the API reference, changelog and example pages
 npm run dev
 ```
 

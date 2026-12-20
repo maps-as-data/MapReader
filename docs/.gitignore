@@ -23,3 +23,6 @@ pnpm-debug.log*
 # generated at build time by `npm run generate` (scripts/gen_*.py)
 src/content/docs/api/
 src/content/docs/reference/changelog.md
+src/content/docs/examples/*.md
+public/notebook-outputs/
+.cache/

@@ -152,4 +152,5 @@ export const unlisted = [
 	'/', // splash home page
 	'/index',
 	'/tutorials/**', // example pages: reached from the Examples cards, shown without a menu
+	'/examples/*', // rendered notebooks (scripts/gen_notebooks.py), likewise
 ];

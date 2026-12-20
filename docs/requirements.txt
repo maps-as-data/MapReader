@@ -1,3 +1,4 @@
 # Python packages for the docs build (scripts/gen_*.py). The site itself is built with Node:
 # see package.json and README.md.
 griffe>=1.5,<2
+pyyaml>=6
