@@ -22,7 +22,7 @@ To check what is being imported, run:
 If this points to your virtual environment folder (or ``__file__`` is ``None``), either:
 
 -  start Python/Jupyter from a different directory, or
--  recreate your virtual environment with a different name (e.g. ``python3 -m venv mapreader-env``) and reinstall MapReader into it.
+-  recreate your virtual environment with a different name (e.g. ``python3 -m venv .venv``) and reinstall MapReader into it.
 
 
 numpy/scikit-image issues with M1 mac

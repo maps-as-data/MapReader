@@ -14,6 +14,7 @@ dist/
 .coverage.*
 build/
 .env
+.venv/
 
 # workshop files
 worked_examples/**/workshops_*/**/*.png

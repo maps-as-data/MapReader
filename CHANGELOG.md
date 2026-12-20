@@ -17,7 +17,7 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- Rename suggested `venv` in install docs from `mapreader` to `mapreader-env` to avoid shadowing the package, and add a troubleshooting entry ([#668](https://github.com/maps-as-data/MapReader/issues/668))
+- Rename suggested `venv` in install docs from `mapreader` to `.venv` to avoid shadowing the package, and add a troubleshooting entry ([#668](https://github.com/maps-as-data/MapReader/issues/668))
 
 ### Added
 
