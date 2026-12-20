@@ -9,7 +9,6 @@ from typing import Callable
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 from PIL import Image
 from sklearn.model_selection import train_test_split

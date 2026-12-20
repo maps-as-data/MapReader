@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import functools
-import hashlib
-import json
 import os
 import pathlib
 import random
@@ -203,10 +201,6 @@ class Annotator:
             raise ValueError(
                 f"[ERROR] Your DataFrame does not have the image paths column: {patch_paths_col}."
             )
-
-        image_list = json.dumps(
-            sorted(patch_df[patch_paths_col].to_list()), sort_keys=True
-        )
 
         # Set up annotations file
         if not username:
