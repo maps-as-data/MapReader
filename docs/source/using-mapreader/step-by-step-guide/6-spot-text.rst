@@ -311,6 +311,7 @@ You can save your georeferenced predictions to a geojson file for loading into G
     my_runner.to_geojson("text_preds.geojson")
 
 This will save the predictions to a geojson file, with each text prediction as a separate feature.
+See :ref:`GeoJSON <output_geojson>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file.
 
 By default, the geometry column will contain the polygon representing the bounding box of your text.
 If instead you would like to save just the centroid of this polygon, you can set the ``centroid`` argument:
@@ -344,9 +345,8 @@ This is done using the ``to_iiif_annotations`` method:
     my_runner.to_iiif_annotations("iiif_text_preds.json")
 
 This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
-Each annotation's ``target`` links back to the source IIIF image service, so the output can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
 
-.. TODO:: Link to Allmaps example here.
+See :ref:`IIIF annotations <output_iiif>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
 
 
 Loading

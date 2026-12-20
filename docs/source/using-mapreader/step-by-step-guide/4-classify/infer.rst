@@ -148,6 +148,9 @@ e.g. to save your predictions on the "infer" dataset:
 
     my_classifier.save_predictions(set_name="infer")
 
+This will save your patch dataframe, with ``predicted_label``, ``pred`` and ``conf`` columns added, as ``infer_predictions_patch_df.csv``.
+See :ref:`CSV <output_csv>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file.
+
 
 Saving to IIIF Web Annotations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -161,10 +164,11 @@ This is done using the ``to_iiif_annotations`` method, which takes the name of t
     my_classifier.to_iiif_annotations("infer", parent_df, "iiif_patch_preds.json")
 
 This will save a JSON file containing one annotation per patch, with the patch's pixel bounds (relative to its parent image) as the polygon and the predicted label and confidence score in the annotation body.
-This can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
 
-.. TODO:: Link to Allmaps example docs here.
+See :ref:`IIIF annotations <output_iiif>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
 
+
+.. _add_preds_to_metadata:
 
 Add predictions to metadata and save
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

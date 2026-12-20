@@ -287,6 +287,8 @@ By default, this will save all the metadata for your patches in a newly created 
 
 .. note:: The patch images are **not** saved within this file, only the metadata and patch coordinates.
 
+See the :doc:`Output types </using-mapreader/output-types>` page for examples of the CSV and GeoJSON files MapReader creates.
+
 Visualize (optional)
 ---------------------
 
