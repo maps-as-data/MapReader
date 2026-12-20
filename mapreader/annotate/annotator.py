@@ -443,18 +443,18 @@ class Annotator:
             self.box = widgets.HBox(self._buttons)
 
         # back button
-        prev_btn = widgets.Button(
+        self._prev_btn = widgets.Button(
             description="« previous", layout=widgets.Layout(flex="1 1 0%", width="auto")
         )
-        prev_btn.on_click(self._prev_example)
+        self._prev_btn.on_click(self._prev_example)
 
         # next button
-        next_btn = widgets.Button(
+        self._next_btn = widgets.Button(
             description="next »", layout=widgets.Layout(flex="1 1 0%", width="auto")
         )
-        next_btn.on_click(self._next_example)
+        self._next_btn.on_click(self._next_example)
 
-        self.navbox = widgets.VBox([widgets.HBox([prev_btn, next_btn])])
+        self.navbox = widgets.VBox([widgets.HBox([self._prev_btn, self._next_btn])])
 
     def _get_queue(
         self, as_type: str | None = "list"
@@ -799,12 +799,13 @@ class Annotator:
         Tuple[int, int, str]
             Previous index, current index, and path of the current image.
         """
-        if self.current_index == len(self._queue):
+        if self.current_index < len(self._queue):
+            self.previous_index = self.current_index
+            self.current_index += 1
+
+        if self.current_index >= len(self._queue):
             self._render_complete()
             return
-
-        self.previous_index = self.current_index
-        self.current_index += 1
 
         ix = self._queue[self.current_index]
 
@@ -822,7 +823,7 @@ class Annotator:
         Tuple[int, int, str]
             Previous index, current index, and path of the current image.
         """
-        if self.current_index == len(self._queue):
+        if self.current_index >= len(self._queue):
             self._render_complete()
             return
 
@@ -841,29 +842,27 @@ class Annotator:
         """
         Displays the image at the current index in the annotation interface.
 
-        If the current index is greater than or equal to the length of the
-        dataframe, the method disables the "next" button and saves the data.
+        If the current index is past the end of the queue, the method shows
+        the completion message instead.
 
         Returns
         -------
         None
         """
         # Check whether we have reached the end
-        if self.current_index >= len(self) - 1:
+        if self.current_index >= len(self._queue):
             self._render_complete()
             return
 
         ix = self._queue[self.current_index]
 
+        # disable previous button at first example and next button at last
+        self._prev_btn.disabled = self.current_index <= 0
+        self._next_btn.disabled = self.current_index >= len(self._queue) - 1
+
         # render buttons
         for button in self._buttons:
-            if button.description == "prev":
-                # disable previous button when at first example
-                button.disabled = self.current_index <= 0
-            elif button.description == "next":
-                # disable skip button when at last example
-                button.disabled = self.current_index >= len(self) - 1
-            elif button.description != "submit":
+            if button.description != "submit":
                 if self.patch_df.at[ix, self.label_col] == button.description:
                     button.icon = "check"
                 else:
@@ -1046,5 +1045,5 @@ class Annotator:
         )
         if self.auto_save:
             self._auto_save()
-        for button in self._buttons:
+        for button in [*self._buttons, self._prev_btn, self._next_btn]:
             button.disabled = True

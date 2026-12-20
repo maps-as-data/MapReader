@@ -543,3 +543,76 @@ def test_add_annotation(load_dfs):
     assert annotator.patch_df.loc[patch, "label"] == "a"
     assert annotator.current_index != patch_idx
     assert os.path.isfile(annotator.annotations_file)
+
+
+def _filtered_annotator(patch_df, parent_df, tmp_path):
+    # 3 of the 9 patches are in the queue
+    return Annotator(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["a", "b"],
+        annotations_dir=f"{tmp_path}/annotations/",
+        auto_save=False,
+        max_values={"min_x": 0},
+        sortby="min_x",  # no shuffle
+    )
+
+
+def test_next_past_end_of_queue(load_dfs):
+    parent_df, patch_df, tmp_path = load_dfs
+    annotator = _filtered_annotator(patch_df, parent_df, tmp_path)
+    annotator.annotate()
+    assert len(annotator._queue) == 3
+    annotator._next_example()
+    annotator._next_example()
+    assert annotator.current_index == 2  # last patch in the queue is shown
+    assert annotator._next_btn.disabled
+    assert not annotator._prev_btn.disabled
+    assert not any(button.disabled for button in annotator._buttons)
+    annotator._next_example()  # used to raise IndexError
+    assert all(button.disabled for button in annotator._buttons)
+    annotator._next_example()
+    annotator._prev_example()
+
+
+def test_annotate_whole_queue(load_dfs):
+    parent_df, patch_df, tmp_path = load_dfs
+    annotator = _filtered_annotator(patch_df, parent_df, tmp_path)
+    annotator.annotate()
+    for _ in range(3):
+        annotator._add_annotation("a")  # third one used to raise IndexError
+    assert (annotator.patch_df["label"] == "a").sum() == 3
+    assert all(button.disabled for button in annotator._buttons)
+
+
+def test_last_patch_shown(load_dfs):
+    parent_df, patch_df, tmp_path = load_dfs
+    annotator = Annotator(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["a", "b"],
+        annotations_dir=f"{tmp_path}/annotations/",
+        auto_save=False,
+    )
+    annotator.annotate()
+    for _ in range(8):
+        annotator._next_example()
+    assert annotator.current_index == 8
+    # the ninth patch is shown, not the "all done" message
+    assert not any(button.disabled for button in annotator._buttons)
+    annotator._add_annotation("b")
+    assert annotator.patch_df["label"].notna().sum() == 1
+
+
+def test_annotate_empty_queue(load_dfs):
+    parent_df, patch_df, tmp_path = load_dfs
+    patch_df["label"] = "a"
+    annotator = Annotator(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["a", "b"],
+        annotations_dir=f"{tmp_path}/annotations/",
+        auto_save=False,
+    )
+    annotator.annotate()  # used to raise IndexError
+    assert all(button.disabled for button in annotator._buttons)
