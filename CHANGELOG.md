@@ -16,7 +16,6 @@ _Add new changes here_
 
 ### Fixed
 
-- Skip existing builds when publishing to Test PyPI, so re-running the workflow does not fail ([#589](https://github.com/maps-as-data/MapReader/pull/589))
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 
 ### Added
