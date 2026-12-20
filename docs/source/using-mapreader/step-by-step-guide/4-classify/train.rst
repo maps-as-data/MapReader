@@ -306,6 +306,9 @@ There are a number of options for the ``model`` argument:
 
     **3.  To load a locally-saved model, use ``torch.load`` to load your file and then pass this as the ``model`` argument.**
 
+        .. warning:: Model and checkpoint files (e.g. ``.pkl`` and ``.pth`` files) are loaded using Python's ``pickle`` module, which can run code on your computer when a file is loaded.
+            Only load files that you have created yourself or that come from a source you trust.
+
         If you have already trained a model using MapReader, your outputs, by default, should be saved in directory called ``models``.
         Within this directory will be ``checkpoint_X.pkl`` and ``model_checkpoint_X.pkl`` files.
         Your models are saved in the ``model_checkpoint_X.pkl`` files.
