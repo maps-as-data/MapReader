@@ -81,14 +81,25 @@ You can see more guidance on this :doc:`here </community-and-contributions/contr
 Updating the changelog
 ----------------------
 
-If you have made changes to the code, please update the "Pre-release" section of the changelog (`CHANGELOG.md`) with a summary of your changes.
+If you have made changes to the code, please add a changelog fragment: a small file in the ``changes/`` folder that describes your change in one line.
+Please don't edit ``CHANGELOG.md`` itself: the fragments are collected into it when a new version is released.
+Because each pull request adds its own file, pull requests don't conflict with each other over the changelog.
+
+Once you have opened your pull request, name the file ``<pull request number>.<type>.md``, for example ``612.fixed.md``, where ``<type>`` is one of:
+
+- ``changed``: a change to existing behaviour
+- ``added``: a new feature
+- ``removed``: a feature that was removed
+- ``fixed``: a bug fix
 
 We follow the `Common Changelog <https://common-changelog.org/>`__ guidance for our changelog.
-You can use their documentation and our previous changelog entries to help you format your own changelog entry.
+You can use their documentation and our previous changelog entries to help you write your entry.
+You don't need to link to your pull request: the link is added for you.
+See `changes/README.md <https://github.com/maps-as-data/MapReader/blob/main/changes/README.md>`__ for more details.
 
 .. note::
 
-    If you have made only minor changes to the code (e.g. updating docstrings, minor style changes, formatting updates, etc.), you do not need to update the changelog. Instead you should add the `no changelog` label to your pull request.
+    If you have made only minor changes to the code (e.g. updating docstrings, minor style changes, formatting updates, etc.), you do not need to add a changelog fragment. Instead you should add the `no changelog` label to your pull request.
 
 When you are finished
 ----------------------
