@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import re
@@ -16,6 +17,8 @@ from torchvision import transforms
 from tqdm.auto import tqdm
 
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
+
+logger = logging.getLogger(__name__)
 
 
 class OcclusionAnalyzer:
@@ -50,7 +53,7 @@ class OcclusionAnalyzer:
 
         elif isinstance(patch_df, (str, pathlib.Path)):
             if re.search(r"\..?sv$", str(patch_df)):
-                print(f'[INFO] Reading "{patch_df}"')
+                logger.info(f'Reading "{patch_df}"')
                 patch_df = load_from_csv(
                     patch_df,
                     delimiter=delimiter,
@@ -148,7 +151,7 @@ class OcclusionAnalyzer:
                     '[ERROR] At present, if passing ``loss_fn`` as a string, the loss function can only be "cross entropy" or "ce" (cross-entropy), "bce" (binary cross-entropy) or "mse" (mean squared error).'
                 )
 
-            print(f'[INFO] Using "{loss_fn}" as loss function.')
+            logger.info(f'Using "{loss_fn}" as loss function.')
 
         elif not isinstance(loss_fn, nn.modules.loss._Loss):
             raise ValueError(
@@ -193,9 +196,7 @@ class OcclusionAnalyzer:
 
         if len(patches) < sample_size:
             sample_size = len(patches)
-            print(
-                f"[INFO] Sample size reduced to {sample_size} due to limited patches."
-            )
+            logger.info(f"Sample size reduced to {sample_size} due to limited patches.")
 
         patches = patches.sample(sample_size)
         patch_ids = patches.index.tolist()

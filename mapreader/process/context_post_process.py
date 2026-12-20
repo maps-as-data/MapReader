@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 from __future__ import annotations
 
+import logging
 import pathlib
 import re
 from itertools import product
@@ -10,6 +11,8 @@ import pandas as pd
 from tqdm.auto import tqdm
 
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
+
+logger = logging.getLogger(__name__)
 
 
 class ContextPostProcessor:
@@ -34,7 +37,7 @@ class ContextPostProcessor:
     ):
         if isinstance(patch_df, (str, pathlib.Path)):
             if re.search(r"\..?sv$", str(patch_df)):
-                print(f'[INFO] Reading "{patch_df}"')
+                logger.info(f'Reading "{patch_df}"')
                 patch_df = load_from_csv(
                     patch_df,
                     delimiter=delimiter,
@@ -69,8 +72,8 @@ class ContextPostProcessor:
         if all(
             [col in patch_df.columns for col in ["min_x", "min_y", "max_x", "max_y"]]
         ):
-            print(
-                "[INFO] Using existing pixel bounds columns (min_x, min_y, max_x, max_y)."
+            logger.info(
+                "Using existing pixel bounds columns (min_x, min_y, max_x, max_y)."
             )
         else:
             patch_df[["min_x", "min_y", "max_x", "max_y"]] = [*patch_df["pixel_bounds"]]
@@ -178,10 +181,8 @@ class ContextPostProcessor:
         # add new label to labels_map if not already present (assume label index is next in sequence)
         for new_label in remap.values():
             if new_label not in self.labels_map.values():
-                print(
-                    [
-                        f"[INFO] Adding {new_label} to labels_map at index {len(self.labels_map)}."
-                    ]
+                logger.info(
+                    f"Adding {new_label} to labels_map at index {len(self.labels_map)}."
                 )
                 self.labels_map[len(self.labels_map)] = new_label
 
