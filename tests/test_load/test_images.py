@@ -514,6 +514,15 @@ def test_patchify_pixels(sample_dir, image_id, tmp_path):
     assert os.path.isfile(f"{tmp_path}/patch-0-0-3-3-#{image_id}#.png")
 
 
+
+def test_patchify_verbose_logs_path(sample_dir, image_id, tmp_path, caplog):
+    maps = MapImages(f"{sample_dir}/{image_id}")
+    with caplog.at_level("INFO", logger="mapreader"):
+        maps.patchify_all(patch_size=3, path_save=tmp_path, verbose=True)
+    messages = [m for m in caplog.messages if m.startswith("Patchifying")]
+    assert len(messages) == 1
+    assert messages[0].endswith(image_id)
+
 def test_patchify_pixels_skip_blank_rgb(sample_dir, tmp_path):
     maps = MapImages(f"{sample_dir}/cropped_blank_corners_rgb.tif")
     maps.patchify_all(patch_size=3, path_save=tmp_path, skip_blank_patches=True)

@@ -1258,9 +1258,9 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             image_path = self.images[tree_level][image_id]["image_path"]
 
             try:
-                full_path = print(os.path.relpath(image_path))
+                full_path = os.path.relpath(image_path)
             except ValueError:  # if no rel path (e.g. mounted on different drives)
-                full_path = print(os.path.abspath(image_path))
+                full_path = os.path.abspath(image_path)
 
             if verbose:
                 logger.info(f"Patchifying {full_path}")

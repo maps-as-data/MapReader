@@ -12,8 +12,8 @@ try:
 except ImportError:
     pass
 
-import distutils.spawn
 import os
+import shutil
 import subprocess
 from glob import glob
 
@@ -103,6 +103,12 @@ def preprocess(
         preprocessing failed.
     """
 
+    gdal_exec = shutil.which("gdal_translate")
+    if not gdal_exec:
+        raise ImportError(
+            "gdal_translate could not be found. Refer to https://gdal.org/"
+        )
+
     # make sure that the output dir exists
     if not os.path.isdir(save_preproc_dir):
         os.makedirs(save_preproc_dir)
@@ -184,11 +190,6 @@ def preprocess(
     # next step
     resampled = False
     try:
-        gdal_exec = distutils.spawn.find_executable("gdal_translate")
-        if not gdal_exec:
-            err_msg = "gdal_translate could not be found. Refer to https://gdal.org/"
-            raise ImportError(err_msg)
-
         # Run gdal using subprocess, in our experiments, this was faster than
         # using the library
         gdal_command = f"{gdal_exec} -of GTiff -strict -outsize {resize_percent}% {resize_percent}% {path2save_crop} {path2save_resample}"  # noqa

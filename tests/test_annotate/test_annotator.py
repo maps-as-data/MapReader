@@ -330,6 +330,21 @@ def test_init_errors(load_dfs, sample_dir):
         )
 
 
+
+def test_metadata_error_not_reported_as_missing_file(load_dfs, sample_dir):
+    # the metadata file exists but is not a supported format, so this should
+    # surface the ValueError from add_metadata rather than "file not found"
+    _, _, tmp_path = load_dfs
+    with pytest.raises(ValueError, match="Metadata should be a CSV/TSV/etc"):
+        Annotator(
+            patch_paths=f"{tmp_path}/patches/*png",
+            parent_paths=f"{sample_dir}/cropped_74488689.png",
+            metadata_path=f"{sample_dir}/cropped_74488689.png",
+            labels=["a", "b"],
+            annotations_dir=f"{tmp_path}/annotations/",
+            auto_save=False,
+        )
+
 def test_incorrect_delimiter(load_dfs):
     _, _, tmp_path = load_dfs
     with pytest.raises(ValueError):

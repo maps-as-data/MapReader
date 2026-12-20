@@ -321,3 +321,16 @@ def test_create_dataloaders_errors(load_annots):
     annots = load_annots
     with pytest.raises(ValueError):
         annots.create_dataloaders(sampler="a test string")
+
+
+def test_show_patch_missing_file(load_annots, monkeypatch):
+    monkeypatch.setattr("matplotlib.pyplot.show", lambda: None)
+    patch_id = load_annots.annotations.index[0]
+    with pytest.raises(FileNotFoundError, match="File could not be found"):
+        load_annots.show_patch(patch_id)
+
+
+def test_review_labels_missing_file(load_annots, monkeypatch):
+    monkeypatch.setattr("matplotlib.pyplot.show", lambda: None)
+    with pytest.raises(FileNotFoundError, match="File could not be found"):
+        load_annots.review_labels()

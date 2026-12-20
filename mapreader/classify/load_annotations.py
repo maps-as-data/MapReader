@@ -296,11 +296,11 @@ Number of annotations remaining: {len(self.annotations)}")
         patch_label = self.annotations.loc[patch_id, self.label_col]
         try:
             img = Image.open(patch_path)
-        except FileNotFoundError as e:
-            e.add_note(
+        except FileNotFoundError as err:
+            raise FileNotFoundError(
                 f'[ERROR] File could not be found: "{patch_path}".\n\n\
-Please check your image paths in your annonations.csv file and update them if necessary.'
-            )
+Please check your image paths in your annotations.csv file and update them if necessary.'
+            ) from err
 
         plt.imshow(img)
         plt.axis("off")
@@ -420,11 +420,11 @@ Please check your image paths in your annonations.csv file and update them if ne
                 patch_path = annots2review.iloc[image_idx][self.patch_paths_col]
                 try:
                     img = Image.open(patch_path)
-                except FileNotFoundError as e:
-                    e.add_note(
+                except FileNotFoundError as err:
+                    raise FileNotFoundError(
                         f'[ERROR] File could not be found: "{patch_path}".\n\n\
 Please check your image paths and update them if necessary.'
-                    )
+                    ) from err
                 plt.imshow(img)
                 plt.xticks([])
                 plt.yticks([])

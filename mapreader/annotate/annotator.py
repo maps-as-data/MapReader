@@ -352,13 +352,12 @@ class Annotator:
         # Add pixel stats
         maps.calc_pixel_stats()
 
-        try:
-            maps.add_metadata(metadata_path, delimiter=delimiter)
-            logger.info(f"Adding metadata from {metadata_path}.")
-        except ValueError:
+        if metadata_path is None or not os.path.isfile(metadata_path):
             raise FileNotFoundError(
                 f"[ERROR] Metadata file at {metadata_path} not found. Please specify the correct file path using the ``metadata_path`` argument."
             )
+        logger.info(f"Adding metadata from {metadata_path}.")
+        maps.add_metadata(metadata_path, delimiter=delimiter)
 
         parent_df, patch_df = maps.convert_images()
 
