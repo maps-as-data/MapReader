@@ -17,7 +17,6 @@ _Add new changes here_
 ### Fixed
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
-- `Annotator` navigation now follows the annotation queue: "next" and annotating the last patch no longer raise an `IndexError` when some patches are filtered out or already labelled, the last patch is no longer skipped, and the previous/next buttons are disabled at the start and end of the queue
 
 ### Added
 
