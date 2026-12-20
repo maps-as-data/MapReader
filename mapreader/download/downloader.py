@@ -91,7 +91,11 @@ class Downloader:
         return False
 
     def _download_map(
-        self, grid_bb: GridBoundingBox, map_name: str | None, force: bool = False
+        self,
+        grid_bb: GridBoundingBox,
+        map_name: str | None,
+        force: bool = False,
+        overwrite: bool = False,
     ) -> bool:
         """
         Downloads a map contained within a grid bounding box.
@@ -104,6 +108,8 @@ class Downloader:
             Name to use when saving the map, by default None
         force : bool, optional
             Whether to force download, by default False
+        overwrite : bool, optional
+            Whether to overwrite an existing map of the same name, by default False
 
         Returns
         -------
@@ -144,7 +150,7 @@ class Downloader:
         if map_name is None:
             map_name = self.merger._get_output_name(grid_bb)
         self.downloader.download_tiles(grid_bb, download_in_parallel=False)
-        img_path, success = self.merger.merge(grid_bb, map_name)
+        img_path, success = self.merger.merge(grid_bb, map_name, overwrite=overwrite)
 
         if success:
             print(f'[INFO] Downloaded "{img_path}"')
@@ -214,4 +220,4 @@ class Downloader:
         if not overwrite:
             if self._check_map_exists(grid_bb, map_name):
                 return
-        self._download_map(grid_bb, map_name, **kwargs)
+        self._download_map(grid_bb, map_name, overwrite=overwrite, **kwargs)
