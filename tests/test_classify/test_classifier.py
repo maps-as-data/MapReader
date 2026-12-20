@@ -142,6 +142,23 @@ def test_init_resnet18_hf(inputs):
     assert classifier.dataloaders == {}
 
 
+def test_init_resnet18_hf_repo_id(inputs):
+    annots, dataloaders = inputs
+    classifier = ClassifierContainer(
+        "microsoft/resnet-18",
+        labels_map=annots.labels_map,
+        dataloaders=dataloaders,
+        huggingface=True,
+    )
+    model_type = transformers.models.resnet.ResNetForImageClassification
+    assert isinstance(classifier.model, model_type)
+    assert classifier.model.config.num_labels == len(annots.labels_map)
+    assert classifier.model.config.id2label == annots.labels_map
+    assert classifier.input_size == (224, 224)
+    assert classifier.is_inception is False
+    classifier.model_summary()
+
+
 # test loading model using timm
 
 
