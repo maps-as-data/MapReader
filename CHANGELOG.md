@@ -18,7 +18,6 @@ _Add new changes here_
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 - Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
-- `Downloader.download_map_by_polygon(..., overwrite=True)` now overwrites the existing map instead of saving a numbered copy next to it ([#658](https://github.com/maps-as-data/MapReader/pull/658))
 
 ### Added
 
