@@ -221,3 +221,8 @@
 .groma[data-theme="dark"] .groma-review { background: #161514; }
 .groma[data-theme="dark"] .groma-toast { background: #ece6da; color: #1e1c19; }
 .groma-tile-others { font-size: 11px; color: var(--groma-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.groma-sheet { display: flex; flex-direction: column; gap: 1px; font-size: 0.92em; border-bottom: 1px solid var(--groma-line); padding-bottom: 8px; }
+.groma-sheet:empty { display: none; }
+.groma-sheet-id { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groma a { color: var(--groma-accent); }
+.groma-place { font-size: 0.92em; }

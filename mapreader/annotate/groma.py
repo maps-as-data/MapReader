@@ -69,6 +69,20 @@ SETTINGS_CHOICES = {
     "theme": ["light", "dark"],
     "text_size": ["small", "medium", "large"],
 }
+CONTEXT_LINKS = {
+    "NLS georeferenced maps": "https://maps.nls.uk/geo/explore/#zoom={zoom}&lat={lat}&lon={lon}",
+    "OpenStreetMap": "https://www.openstreetmap.org/#map={zoom}/{lat}/{lon}",
+}
+SHEET_FIELDS = [
+    "name",
+    "title",
+    "published_date",
+    "survey_date",
+    "date",
+    "year",
+    "edition",
+    "publisher",
+]
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
@@ -96,6 +110,7 @@ class _GromaView(anywidget.AnyWidget):
     _codebook = traitlets.List().tag(sync=True)
     _review = traitlets.Dict().tag(sync=True)
     settings = traitlets.Dict().tag(sync=True)
+    _sheet = traitlets.Dict().tag(sync=True)
     _focus = traitlets.Int(-1).tag(sync=True)
     _focus_image = traitlets.Unicode("").tag(sync=True)
     _focus_info = traitlets.Dict().tag(sync=True)
@@ -144,6 +159,12 @@ class Groma:
         ``suggestion_opacity``, ``grid``, ``background`` ("paper", "grey" or
         "dark"), ``theme`` ("light" or "dark"), ``text_size`` ("small",
         "medium" or "large") and ``height`` (pixels). By default None.
+    context_links : dict or None, optional
+        Links to show the focused patch elsewhere, e.g. in other editions: names
+        mapped to URL templates with ``{lat}``, ``{lon}`` and ``{zoom}``. Used
+        when patch or parent coordinates (EPSG:4326) are known. If None, links
+        to the NLS georeferenced maps viewer and OpenStreetMap are shown. By
+        default None.
     annotations_dir : str, optional
         Directory in which to save the annotations, by default "./annotations".
     task_name : str, optional
@@ -196,6 +217,7 @@ class Groma:
         codebook: dict | str | pathlib.Path | None = None,
         colours: list | None = None,
         settings: dict | None = None,
+        context_links: dict | None = None,
         annotations_dir: str = "./annotations",
         task_name: str = "task",
         username: str | None = None,
@@ -248,6 +270,7 @@ class Groma:
         self.train_on_accepted = train_on_accepted
         self.auto_save = auto_save
         self.overview_size = overview_size
+        self.context_links = CONTEXT_LINKS if context_links is None else context_links
 
         if not username:
             username = "".join(
@@ -621,6 +644,7 @@ class Groma:
         overview, size = self._get_overview(parent_id)
         with self._view.hold_sync():
             self._view.parent_id = parent_id
+            self._view._sheet = self._sheet_info(parent_id)
             self._view._overview = overview
             self._view._parent_size = size
             self._view._cells = [
@@ -847,6 +871,76 @@ class Groma:
         self._set_labels(rows, label_idx[rows], accepted=True)
         return len(rows)
 
+    def _parent_row(self, parent_id: str) -> pd.Series | None:
+        if self.parent_df is None:
+            return None
+        match = self.parent_df[self.parent_df.index.astype(str) == parent_id]
+        return None if match.empty else match.iloc[0]
+
+    def _sheet_info(self, parent_id: str) -> dict:
+        """Returns what is known about a parent image, for the side panel."""
+        info = {"id": parent_id, "fields": [], "url": ""}
+        parent = self._parent_row(parent_id)
+        if parent is None:
+            return info
+        for field in SHEET_FIELDS:
+            value = parent.get(field)
+            if value is not None and not (isinstance(value, float) and np.isnan(value)):
+                if str(value) != parent_id:
+                    info["fields"].append([field.replace("_", " "), str(value)])
+        url = parent.get("url")
+        if isinstance(url, str) and url.startswith("http"):
+            info["url"] = url
+        return info
+
+    @staticmethod
+    def _bounds(value) -> tuple | None:
+        if isinstance(value, str):
+            try:
+                value = literal_eval(value)
+            except (ValueError, SyntaxError):
+                return None
+        if isinstance(value, (tuple, list)) and len(value) == 4:
+            return tuple(float(v) for v in value)
+        return None
+
+    @staticmethod
+    def _to_lonlat(x: float, y: float, crs) -> tuple[float, float] | None:
+        if not isinstance(crs, str) or crs.upper() in ["EPSG:4326", "WGS84", "CRS84"]:
+            return (x, y) if -180 <= x <= 180 and -90 <= y <= 90 else None
+        from pyproj import Transformer
+
+        transformer = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+        return transformer.transform(x, y)
+
+    def _location(self, row: int) -> tuple[float, float] | None:
+        """Returns the (lat, lon) of a patch's centre, if it can be worked out."""
+        patch = self.patch_df.iloc[row]
+        bounds = self._bounds(patch.get("coordinates"))
+        if bounds is not None:
+            lonlat = self._to_lonlat(
+                (bounds[0] + bounds[2]) / 2,
+                (bounds[1] + bounds[3]) / 2,
+                patch.get("crs"),
+            )
+        else:
+            # interpolate within the parent's bounds (north up)
+            parent = self._parent_row(str(patch["parent_id"]))
+            bounds = None if parent is None else self._bounds(parent.get("coordinates"))
+            if bounds is None:
+                return None
+            width, height = self._get_overview(str(patch["parent_id"]))[1]
+            x0, y0, x1, y1 = patch["pixel_bounds"]
+            fx, fy = (x0 + x1) / 2 / width, (y0 + y1) / 2 / height
+            lonlat = self._to_lonlat(
+                bounds[0] + fx * (bounds[2] - bounds[0]),
+                bounds[3] - fy * (bounds[3] - bounds[1]),
+                parent.get("crs"),
+            )
+        if lonlat is None:
+            return None
+        return lonlat[1], lonlat[0]
+
     def _set_focus(self, cell: int) -> None:
         """Shows a patch at full resolution in the side panel."""
         if not 0 <= cell < len(self._rows):
@@ -869,6 +963,14 @@ class Groma:
             "unsure": patch["flag"] == "unsure",
             "note": patch["note"] if isinstance(patch["note"], str) else "",
         }
+        location = self._location(row)
+        if location is not None:
+            lat, lon = (round(v, 6) for v in location)
+            info["lat"], info["lon"] = lat, lon
+            info["links"] = [
+                [name, template.format(lat=lat, lon=lon, zoom=17)]
+                for name, template in self.context_links.items()
+            ]
         if suggestions is not None and self.mode == "suggest":
             info["suggested"] = self.labels[suggestions[0][row]]
             info["confidence"] = round(float(suggestions[1][row]), 3)

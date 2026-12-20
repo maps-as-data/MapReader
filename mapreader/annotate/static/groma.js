@@ -125,9 +125,11 @@ function render({ model, el }) {
     h("summary", {}, "Keys"),
     h("dl", {}, ...KEYS_HELP.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
   );
+  const sheet = h("div", { class: "groma-sheet" });
   const sideMain = h(
     "div",
     { class: "groma-side-main" },
+    sheet,
     h("div", { class: "groma-focus" }, focusImg, focusInfo, focusTools),
     stats,
     codebook,
@@ -414,6 +416,21 @@ function render({ model, el }) {
           h("div", { class: "groma-augur" }, "augur: ", h("b", {}, info.suggested), ` ${Math.round(info.confidence * 100)}%`),
         );
       }
+      if (info.lat !== undefined) {
+        const lat = `${Math.abs(info.lat).toFixed(4)}\u00b0 ${info.lat >= 0 ? "N" : "S"}`;
+        const lon = `${Math.abs(info.lon).toFixed(4)}\u00b0 ${info.lon >= 0 ? "E" : "W"}`;
+        rows.push(
+          h(
+            "div",
+            { class: "groma-place" },
+            h("span", { class: "groma-muted" }, `${lat}, ${lon}`),
+            ...(info.links || []).flatMap(([name, url]) => [
+              h("br"),
+              h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, `${name} \u2197`),
+            ]),
+          ),
+        );
+      }
     } else {
       rows.push(h("div", { class: "groma-muted" }, "Click a patch, or press n."));
     }
@@ -445,6 +462,19 @@ function render({ model, el }) {
     progress.replaceChildren(
       h("div", { class: "groma-progress-human", style: `width:${human}%` }),
       h("div", { class: "groma-progress-accepted", style: `width:${accepted}%` }),
+    );
+  }
+
+  function renderSheet() {
+    const info = get("_sheet");
+    if (!info.id) {
+      sheet.replaceChildren();
+      return;
+    }
+    sheet.replaceChildren(
+      h("div", { class: "groma-sheet-id", title: info.id }, info.id),
+      ...info.fields.map(([k, v]) => h("div", { class: "groma-muted" }, `${k}: ${v}`)),
+      info.url ? h("a", { href: info.url, target: "_blank", rel: "noopener noreferrer" }, "Source \u2197") : "",
     );
   }
 
@@ -947,6 +977,7 @@ function render({ model, el }) {
     "change:mode": () => { renderBar(); renderSide(); redraw(); },
     "change:threshold": () => { renderBar(); redraw(); },
     "change:parent_id": renderBar,
+    "change:_sheet": renderSheet,
     "change:parent_ids": renderBar,
   };
   for (const [event, fn] of Object.entries(handlers)) model.on(event, fn);
@@ -966,6 +997,7 @@ function render({ model, el }) {
   renderBar();
   renderSide();
   renderReview();
+  renderSheet();
 
   return () => {
     resize.disconnect();

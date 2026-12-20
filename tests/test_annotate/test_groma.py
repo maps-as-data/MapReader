@@ -709,3 +709,58 @@ def test_report(groma, map_dfs):
     # the threshold of each accepted suggestion is recorded
     accepted = groma.get_labelled_data().query("source == 'accepted'")
     assert (accepted["threshold"] == 0.6).all()
+
+
+def test_sheet_context(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    parent_df = parent_df.assign(
+        name="Edinburghshire, Sheet 2",
+        url="https://maps.nls.uk/view/74488689",
+        published_date=1854,
+        coordinates=[(-4.0, 55.0, -3.0, 56.0)],
+        crs="EPSG:4326",
+    )
+    groma = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    sheet = groma._view._sheet
+    assert sheet["id"] == "map_1.png"
+    assert ["name", "Edinburghshire, Sheet 2"] in sheet["fields"]
+    assert ["published date", "1854"] in sheet["fields"]
+    assert sheet["url"] == "https://maps.nls.uk/view/74488689"
+
+    # the patch at pixels (0, 0, 10, 10) lies in the north-west corner
+    groma.goto(groma.patch_df.index[0])
+    info = groma._view._focus_info
+    assert info["lat"] == pytest.approx(55.875)
+    assert info["lon"] == pytest.approx(-4 + 5 / 60)
+    assert info["links"][1][0] == "OpenStreetMap"
+    assert info["links"][1][1].startswith(
+        "https://www.openstreetmap.org/#map=17/55.875/"
+    )
+
+
+def test_patch_coordinates_and_custom_links(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    patch_df = patch_df.assign(coordinates=str((-3.5, 55.5, -3.4, 55.6)))
+    groma = Groma(
+        patch_df=patch_df,
+        labels=["red", "blue"],
+        context_links={"Elsewhere": "https://example.org/{zoom}/{lat}/{lon}"},
+        annotations_dir=f"{tmp_path}/annotations",
+        features=None,
+    )
+    groma.goto(groma.patch_df.index[3])
+    info = groma._view._focus_info
+    assert (info["lat"], info["lon"]) == (55.55, -3.45)
+    assert info["links"] == [["Elsewhere", "https://example.org/17/55.55/-3.45"]]
+
+
+def test_no_location(groma):
+    groma.goto(groma.patch_df.index[0])
+    assert "lat" not in groma._view._focus_info
+    assert groma._view._sheet == {"id": "map_1.png", "fields": [], "url": ""}
