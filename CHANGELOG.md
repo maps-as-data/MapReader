@@ -18,6 +18,7 @@ _Add new changes here_
 
 - Improve efficiency of the `deduplicate_parent_level` function ([#583](https://github.com/maps-as-data/MapReader/pull/583))
 - Fix the container image build, which failed on a missing `text-requirements.txt` ([#625](https://github.com/maps-as-data/MapReader/pull/625))
+- Restrict GitHub Actions workflows to read-only `GITHUB_TOKEN` permissions ([#651](https://github.com/maps-as-data/MapReader/pull/651))
 
 ### Changed
 

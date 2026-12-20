@@ -2,7 +2,7 @@
 name: Documentation update
 about: Suggest edits to or report problems with the documentation
 title: ''
-labels: documentation
+labels: ["type: docs", "status: needs-triage"]
 assignees: ''
 
 ---
