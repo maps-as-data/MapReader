@@ -1,6 +1,30 @@
 Troubleshooting
 ===============
 
+.. _venv_shadowing:
+
+``import mapreader`` imports the wrong thing
+--------------------------------------------
+
+If ``import mapreader`` gives confusing errors such as ``AttributeError: module 'mapreader' has no attribute ...`` (rather than ``ModuleNotFoundError``), Python may be importing a folder called ``mapreader`` from your current working directory instead of the MapReader package.
+
+This commonly happens if you created a ``venv`` virtual environment called ``mapreader`` (e.g. ``python3 -m venv mapreader``) and then started Python or Jupyter from the directory containing it.
+Python treats that folder as a namespace package, which "shadows" the real MapReader package.
+It can affect editable installs (``pip install -e .``) and installs that failed part-way through.
+
+To check what is being imported, run:
+
+.. code-block:: python
+
+    import mapreader
+    print(mapreader.__file__, mapreader.__path__)
+
+If this points to your virtual environment folder (or ``__file__`` is ``None``), either:
+
+-  start Python/Jupyter from a different directory, or
+-  recreate your virtual environment with a different name (e.g. ``python3 -m venv mapreader-env``) and reinstall MapReader into it.
+
+
 numpy/scikit-image issues with M1 mac
 -------------------------------------
 

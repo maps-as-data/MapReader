@@ -45,14 +45,20 @@ For example, if you would like to use venv, open your terminal and use the follo
 
    You should then run the above command again to check your Python version has updated.
 
--  Create a new virtual Python environment for ``mapreader`` (you can call this whatever you like, we use ``mapreader``):
+-  Create a new virtual Python environment for ``mapreader`` (you can call this whatever you like, we use ``mapreader-env``):
 
    .. code-block:: bash
 
-      python3 -m venv mapreader
+      python3 -m venv mapreader-env
+
+   .. note:: Avoid naming your virtual environment ``mapreader``.
+      ``venv`` creates a folder with the environment's name, and if you start Python or Jupyter from the directory containing a folder called ``mapreader``, ``import mapreader`` may import that folder instead of the MapReader package.
+      See :ref:`venv_shadowing` for more details.
 
 -  Activate your virtual environment:
 
    .. code-block:: bash
 
-      source mapreader/bin/activate
+      source mapreader-env/bin/activate
+
+   On Windows, use ``mapreader-env\Scripts\activate`` instead.
