@@ -10,5 +10,6 @@ Input Guidance
 
    file-map-options
    accessing-maps-via-tileservers
+   accessing-maps-via-iiif
    preparing-metadata
    recommended-directory-structure
