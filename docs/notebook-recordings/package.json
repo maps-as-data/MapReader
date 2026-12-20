@@ -1,0 +1,12 @@
+{
+  "name": "mapreader-notebook-recordings",
+  "private": true,
+  "description": "Scripted JupyterLab screen recordings for the MapReader docs (Galata + Playwright)",
+  "scripts": {
+    "record": "playwright test"
+  },
+  "devDependencies": {
+    "@jupyterlab/galata": "~5.7.0",
+    "@playwright/test": "^1.65.0"
+  }
+}
