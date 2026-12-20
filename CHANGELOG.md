@@ -16,7 +16,7 @@ _Add new changes here_
 
 ### Changed
 
-- Add warnings to the docs about only loading model, checkpoint, config and weights files from sources you trust
+- Add warnings to the docs about only loading model, checkpoint, config and weights files from sources you trust ([#656](https://github.com/maps-as-data/MapReader/pull/656))
 
 ### Fixed
 
