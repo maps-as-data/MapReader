@@ -764,3 +764,56 @@ def test_no_location(groma):
     groma.goto(groma.patch_df.index[0])
     assert "lat" not in groma._view._focus_info
     assert groma._view._sheet == {"id": "map_1.png", "fields": [], "url": ""}
+
+
+def test_sample_blind(map_dfs):
+    parent_df, patch_df, tmp_path = map_dfs
+    # three parents of 24 patches, one with half its patches already labelled
+    big = pd.concat(
+        [
+            patch_df.rename(index=lambda x, i=i: f"{i}-{x}").assign(
+                parent_id=f"map_{i}.png"
+            )
+            for i in range(3)
+        ]
+    )
+    groma = Groma(
+        patch_df=big,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="anna",
+        features=None,
+    )
+    groma._set_labels(np.arange(12), 0)
+    sample = groma.sample_blind(n=12, seed=1)
+    assert len(sample) == len(set(sample)) == 12
+    assert groma.mode == "blind"
+    # spread over parents in proportion to their unlabelled patches (12, 24, 24)
+    parents = big.loc[sample, "parent_id"].value_counts().to_dict()
+    assert parents == {"map_0.png": 2, "map_1.png": 5, "map_2.png": 5}
+    assert not set(sample) & set(big.index[:12])
+
+    # next goes through the sample in order
+    groma.next()
+    assert groma._view._focus_info["id"] == sample[0]
+    groma._on_custom_msg(
+        None, {"kind": "label", "rows": [big.index.get_loc(sample[0])], "label": 1}, []
+    )
+    groma.next()
+    assert groma._view._focus_info["id"] == sample[1]
+    assert groma._view._stats["blind_sample"] == [1, 12]
+
+    # another annotator of the task gets the same sample
+    other = Groma(
+        patch_df=big,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+        username="ben",
+        features=None,
+    )
+    assert other.sample_blind(n=12) == sample
+    assert other.sample_blind(n=12, seed=2, resample=True) != sample
+    assert "set aside for blind labelling (1 done)" in groma.report()
+
+    with pytest.raises(ValueError, match="unlabelled"):
+        groma.sample_blind(n=100, resample=True)

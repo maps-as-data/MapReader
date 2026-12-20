@@ -284,6 +284,9 @@ class Groma:
         self.codebook_file = os.path.join(
             annotations_dir, task_name.replace(" ", "_") + "_codebook.json"
         )
+        self.blind_sample_file = os.path.join(
+            annotations_dir, task_name.replace(" ", "_") + "_blind_sample.csv"
+        )
 
         self._y = np.full(len(patch_df), -1, dtype=int)
         self._undo = []
@@ -305,6 +308,8 @@ class Groma:
         )
         self.smoothing = smoothing
         self._blind_sample = None
+        if os.path.exists(self.blind_sample_file):
+            self._load_blind_sample()
         self.augur = None
         if features is not None:
             self.augur = Augur(
@@ -704,6 +709,12 @@ class Groma:
             "acceptable": acceptable,
             "model_version": self.augur.version if self.augur is not None else 0,
         }
+        if self._blind_sample is not None:
+            done = int((self._y[self._blind_sample] >= 0).sum())
+            self._view._stats = {
+                **self._view._stats,
+                "blind_sample": [done, len(self._blind_sample)],
+            }
 
     def _on_threshold(self, change):
         if self._rows.size:
@@ -1061,10 +1072,21 @@ class Groma:
     def next(self) -> None:
         """
         Focuses the next patch to label: in "suggest" mode the unlabelled patch
-        with the least certain suggestion, in "blind" mode (or before any
-        suggestions can be made) a random unlabelled patch.
+        with the least certain suggestion, in "blind" mode the next patch of the
+        blind sample (see ``sample_blind``) or else a random unlabelled patch,
+        and before any suggestions can be made a random unlabelled patch.
+        Patches marked unsure are skipped.
         """
         unsure = (self.patch_df["flag"] == "unsure").to_numpy()
+        if self._blind_sample is not None and self.mode == "blind":
+            todo = [r for r in self._blind_sample if self._y[r] < 0 and not unsure[r]]
+            if not todo:
+                print("[INFO] The blind sample is done.")
+                self._toast("The blind sample is done.")
+                return
+            self._reveal(np.array([todo[0]]))
+            self._view._query = int(np.flatnonzero(self._rows == todo[0])[0])
+            return
         unlabelled = np.flatnonzero((self._y < 0) & ~unsure)
         if len(unlabelled) == 0:
             print("[INFO] All patches are labelled.")
@@ -1157,6 +1179,76 @@ class Groma:
             )
         )
         return rows[order]
+
+    def _load_blind_sample(self) -> None:
+        ids = pd.read_csv(self.blind_sample_file, index_col=0).index
+        ids = ids[ids.isin(self.patch_df.index)]
+        self._blind_sample = self.patch_df.index.get_indexer(ids)
+
+    def sample_blind(self, n: int = 200, seed: int = 0, resample: bool = False) -> list:
+        """
+        Sets aside a random sample of patches to label blind (with suggestions
+        hidden), e.g. as evaluation data, and switches to "blind" mode: ``next``
+        then goes through the sample.
+
+        The sample is spread over the parent images in proportion to their
+        number of patches and only drawn from patches you have not labelled yet.
+        It is saved in ``annotations_dir`` and shared by everyone annotating
+        this task, so that all annotators label the same patches (which also
+        lets their agreement be measured).
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of patches, by default 200.
+        seed : int, optional
+            Random seed, by default 0.
+        resample : bool, optional
+            Whether to draw a new sample even if one was saved for this task, by
+            default False.
+
+        Returns
+        -------
+        list
+            The IDs of the patches in the sample, in the order they are shown.
+        """
+        if self._blind_sample is not None and not resample:
+            print(
+                f"[INFO] Using the blind sample saved for this task ({len(self._blind_sample)} patches)."
+                " Pass ``resample=True`` to draw a new one."
+            )
+        else:
+            candidates = np.flatnonzero(self._y < 0)
+            if n > len(candidates):
+                raise ValueError(
+                    f"[ERROR] Only {len(candidates)} patches are unlabelled, so ``n`` cannot be {n}."
+                )
+            rng = np.random.default_rng(seed)
+            parents = self.patch_df["parent_id"].astype(str).to_numpy()[candidates]
+            groups = {p: candidates[parents == p] for p in sorted(set(parents))}
+            # proportional allocation, largest remainders first
+            exact = {p: n * len(rows) / len(candidates) for p, rows in groups.items()}
+            quota = {p: int(x) for p, x in exact.items()}
+            for p in sorted(exact, key=lambda p: exact[p] - quota[p], reverse=True)[
+                : n - sum(quota.values())
+            ]:
+                quota[p] += 1
+            sample = np.concatenate(
+                [
+                    rng.choice(rows, size=quota[p], replace=False)
+                    for p, rows in groups.items()
+                ]
+            )
+            self._blind_sample = rng.permutation(sample)
+            os.makedirs(self.annotations_dir, exist_ok=True)
+            pd.DataFrame(
+                {"parent_id": self.patch_df["parent_id"].iloc[self._blind_sample]},
+                index=self.patch_df.index[self._blind_sample],
+            ).to_csv(self.blind_sample_file)
+            print(f"[INFO] Drew a blind sample of {n} patches.")
+        self.mode = "blind"
+        self._push_stats()
+        return list(self.patch_df.index[self._blind_sample])
 
     def review(
         self, label: str | int | None = None, show: str = "all", page: int = 0

@@ -386,7 +386,9 @@ function render({ model, el }) {
     threshold.disabled = !suggest;
     acceptView.disabled = !suggest || !st.acceptable;
     acceptView.textContent = `Accept in view`;
-    nextButton.textContent = suggest ? "Next uncertain \u2192" : "Next random \u2192";
+    nextButton.textContent = suggest
+      ? "Next uncertain \u2192"
+      : st.blind_sample ? "Next in blind sample \u2192" : "Next random \u2192";
   }
 
   function renderSide() {
@@ -454,6 +456,9 @@ function render({ model, el }) {
               : "augur: needs two labels with two examples each",
           )
         : h("div", { class: "groma-muted" }, "blind mode: suggestions hidden"),
+      st.blind_sample
+        ? h("div", {}, h("b", {}, "Blind sample: "), `${st.blind_sample[0]} / ${st.blind_sample[1]} done`)
+        : "",
     );
 
     const total = st.total || 1;
