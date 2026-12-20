@@ -165,9 +165,12 @@ class ClassifierContainer:
                             "Hugging Face models require the 'transformers' library: 'pip install transformers'."
                         )
                     print(f"[INFO] Initializing Hugging Face model: {model}")
-                    num_labels = len(self.labels_map)
                     self.model = AutoModelForImageClassification.from_pretrained(
-                        model, num_labels=num_labels, ignore_mismatched_sizes=True
+                        model,
+                        num_labels=len(self.labels_map),
+                        id2label=self.labels_map,
+                        label2id={label: i for i, label in self.labels_map.items()},
+                        ignore_mismatched_sizes=True,
                     ).to(self.device)
                     hf_processor = AutoImageProcessor.from_pretrained(model)
                     size = getattr(hf_processor, "size", {})
@@ -177,6 +180,7 @@ class ClassifierContainer:
                         size = (size["shortest_edge"], size["shortest_edge"])
                     else:
                         size = input_size
+                    self.input_size = size
                     self.is_inception = False
                 else:
                     self._initialize_model(model, **kwargs)
