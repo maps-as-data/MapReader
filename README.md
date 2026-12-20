@@ -26,7 +26,6 @@
   - [Contributors](#contributors)
 
 ---
-<!--- sphinx-include --->
 
 ## What is MapReader?
 
@@ -46,7 +45,7 @@ MapReader was developed in the [Living with Machines](https://livingwithmachines
 The MapReader classification pipeline enables users to train a classification model to recognize visual features within map images and to identify patches containing these features across entire map collections:
 
 <figure align="center">
-  <img src="https://raw.githubusercontent.com/maps-as-data/MapReader/main/docs/source/_static/pipeline_explained.png"
+  <img src="https://raw.githubusercontent.com/maps-as-data/MapReader/main/docs/public/images/pipeline_explained.png"
         alt="MapReader pipeline"
         width="70%">
 </figure>
@@ -56,7 +55,7 @@ The MapReader classification pipeline enables users to train a classification mo
 The MapReader text spotting pipeline enables users to detect and recognize text in map images using a pre-trained text spotting model:
 
 <figure align="center">
-  <img src="https://raw.githubusercontent.com/maps-as-data/MapReader/main/docs/source/_static/text-spotting-pipeline.png"
+  <img src="https://raw.githubusercontent.com/maps-as-data/MapReader/main/docs/public/images/text-spotting-pipeline.png"
         alt="MapReader text spotting pipeline"
         width="70%">
 </figure>
@@ -65,17 +64,17 @@ The MapReader text spotting pipeline enables users to detect and recognize text 
 
 The MapReader documentation can be found at https://mapreader.readthedocs.io/en/latest/.
 
-**New users** should refer to the [Installation instructions](https://mapreader.readthedocs.io/en/latest/getting-started/installation-instructions/index.html) and [Input guidance](https://mapreader.readthedocs.io/en/latest/using-mapreader/input-guidance/) for help with the initial set up of MapReader.
+**New users** should refer to the [Installation instructions](https://mapreader.readthedocs.io/en/latest/getting-started/installation-instructions/1-set-up-virtual-environment/) and [Input guidance](https://mapreader.readthedocs.io/en/latest/using-mapreader/input-guidance/file-map-options/) for help with the initial set up of MapReader.
 
-**All users** should refer to our [User Guide](https://mapreader.readthedocs.io/en/latest/using-mapreader/) for guidance on how to use MapReader.
+**All users** should refer to our [step-by-step guide](https://mapreader.readthedocs.io/en/latest/using-mapreader/step-by-step-guide/1-download/) for guidance on how to use MapReader.
 This contains end-to-end instructions on how to use the MapReader pipeline.
 
-**Developers and contributors** may also want to refer to the [API documentation](https://mapreader.readthedocs.io/en/latest/in-depth-resources/api/mapreader/) and [Contribution guide](https://mapreader.readthedocs.io/en/latest/community-and-contributions/contribution-guide/) for guidance on how to contribute to the MapReader package.
+**Developers and contributors** may also want to refer to the [API documentation](https://mapreader.readthedocs.io/en/latest/api/mapreader/) and [Contribution guide](https://mapreader.readthedocs.io/en/latest/community-and-contributions/contribution-guide/ways-of-working/) for guidance on how to contribute to the MapReader package.
 
 
 ## Stay in touch
 
-**All users** are encouraged to join our community! Please refer to the [Community and contributions](https://mapreader.readthedocs.io/en/latest/community-and-contributions/events.html) page for information on ways to get involved.
+**All users** are encouraged to join our community! Please refer to the [Community and contributions](https://mapreader.readthedocs.io/en/latest/community-and-contributions/joining-the-community/) page for information on ways to get involved.
 
 **Join our Slack workspace!**
 Please fill out [this form](https://forms.gle/dXjECHZQkwrZ3Xpt9) to receive an invitation to the Slack workspace.
