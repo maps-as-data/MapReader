@@ -15,7 +15,7 @@ Describe changes/updates you have made to the code.
 - [ ] Ensure submission passes current tests
 - [ ] Add tests
 - [ ] Update relevant docs
-- [ ] Update changelog
+- [ ] Add a changelog fragment to `changes/` (see `changes/README.md`), or add the `no changelog` label
 
 ### Reviewer checklist
 
