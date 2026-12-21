@@ -48,7 +48,7 @@ class DetRunner:
         if isinstance(patch_df, pd.DataFrame):
             self.patch_df = patch_df
 
-        elif isinstance(patch_df, (str, pathlib.Path)):
+        elif isinstance(patch_df, str | pathlib.Path):
             print(f'[INFO] Reading "{patch_df}"')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
@@ -73,7 +73,7 @@ class DetRunner:
         elif isinstance(parent_df, pd.DataFrame):
             self.parent_df = parent_df
 
-        elif isinstance(parent_df, (str, pathlib.Path)):
+        elif isinstance(parent_df, str | pathlib.Path):
             print(f'[INFO] Reading "{parent_df}"')
             if re.search(r"\..?sv$", str(parent_df)):
                 self.parent_df = load_from_csv(
@@ -209,7 +209,7 @@ class DetRunner:
             A dictionary of predictions for each image or a DataFrame if `return_dataframe` is True.
         """
 
-        if isinstance(img_paths, (str, pathlib.Path)):
+        if isinstance(img_paths, str | pathlib.Path):
             img_paths = [img_paths]
 
         for img_path in tqdm(img_paths):
@@ -334,7 +334,7 @@ class DetRunner:
                 xx = xx + self.patch_df.loc[image_id, "pixel_bounds"][0]  # add min_x
                 yy = yy + self.patch_df.loc[image_id, "pixel_bounds"][1]  # add min_y
 
-                parent_polygon = Polygon(zip(xx, yy)).buffer(0)
+                parent_polygon = Polygon(zip(xx, yy, strict=True)).buffer(0)
 
                 # convert line
                 if instance.pixel_line is not None:
@@ -347,7 +347,7 @@ class DetRunner:
                         yy + self.patch_df.loc[image_id, "pixel_bounds"][1]
                     )  # add min_y
 
-                    parent_line = LineString(zip(xx, yy))
+                    parent_line = LineString(zip(xx, yy, strict=True))
                 else:
                     parent_line = None
 
@@ -491,7 +491,7 @@ class DetRunner:
                         - yy * self.parent_df.loc[parent_id, "dlat"]
                     )
 
-                    parent_polygon_geo = Polygon(zip(xx, yy)).buffer(0)
+                    parent_polygon_geo = Polygon(zip(xx, yy, strict=True)).buffer(0)
                     crs = self.parent_df.loc[parent_id, "crs"]
 
                     # convert line
@@ -507,7 +507,7 @@ class DetRunner:
                             self.parent_df.loc[parent_id, "coordinates"][3]
                             - yy * self.parent_df.loc[parent_id, "dlat"]
                         )
-                        parent_line_geo = LineString(zip(xx, yy))
+                        parent_line_geo = LineString(zip(xx, yy, strict=True))
                     else:
                         parent_line_geo = None
 
@@ -870,7 +870,7 @@ class DetRunner:
                 yy = (
                     yy - self.patch_df.loc[instance.patch_id, "pixel_bounds"][1]
                 )  # add min_y
-                patch_polygon = Polygon(zip(xx, yy)).buffer(0)
+                patch_polygon = Polygon(zip(xx, yy, strict=True)).buffer(0)
 
                 # convert line
                 if instance.pixel_line is not None:
@@ -883,7 +883,7 @@ class DetRunner:
                     yy = (
                         yy - self.patch_df.loc[instance.patch_id, "pixel_bounds"][1]
                     )  # add min_y
-                    patch_line = LineString(zip(xx, yy))
+                    patch_line = LineString(zip(xx, yy, strict=True))
                 else:
                     patch_line = None
 
@@ -998,7 +998,9 @@ class DetRecRunner(DetRunner):
         return points
 
     def _post_process(self, image_id, ctrl_pnts, scores, recs, bd_pnts):
-        for ctrl_pnt, score, rec, bd in zip(ctrl_pnts, scores, recs, bd_pnts):
+        for ctrl_pnt, score, rec, bd in zip(
+            ctrl_pnts, scores, recs, bd_pnts, strict=True
+        ):
             # draw polygons
             if bd is not None:
                 bd = np.hsplit(bd, 2)
@@ -1166,7 +1168,7 @@ class DetRecRunner(DetRunner):
                         - yy * self.parent_df.loc[parent_id, "dlat"]
                     )
 
-                    parent_polygon_geo = Polygon(zip(xx, yy)).buffer(0)
+                    parent_polygon_geo = Polygon(zip(xx, yy, strict=True)).buffer(0)
                     crs = self.parent_df.loc[parent_id, "crs"]
 
                     # convert line
@@ -1181,7 +1183,7 @@ class DetRecRunner(DetRunner):
                         self.parent_df.loc[parent_id, "coordinates"][3]
                         - yy * self.parent_df.loc[parent_id, "dlat"]
                     )
-                    parent_line_geo = LineString(zip(xx, yy))
+                    parent_line_geo = LineString(zip(xx, yy, strict=True))
 
                     geo_search_results[parent_id].append(
                         GeoPrediction(

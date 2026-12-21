@@ -112,7 +112,7 @@ class DPTextDETRRunner(DetRunner):
         return self.patch_predictions
 
     def _post_process(self, image_id, scores, pred_classes, bd_pnts):
-        for score, _pred_class, bd in zip(scores, pred_classes, bd_pnts):
+        for score, _pred_class, bd in zip(scores, pred_classes, bd_pnts, strict=True):
             # draw polygons
             if bd is not None:
                 bd = bd.reshape(-1, 2)

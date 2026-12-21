@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+from collections.abc import Callable
 from itertools import product
-from typing import Callable
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
@@ -106,7 +106,7 @@ class PatchDataset(Dataset):
         if isinstance(patch_df, pd.DataFrame):
             self.patch_df = patch_df
 
-        elif isinstance(patch_df, (str, pathlib.Path)):
+        elif isinstance(patch_df, str | pathlib.Path):
             print(f'[INFO] Reading "{patch_df}".')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
@@ -457,7 +457,7 @@ class PatchContextDataset(PatchDataset):
     ):
         if isinstance(patch_df, pd.DataFrame):
             self.patch_df = patch_df
-        elif isinstance(patch_df, (str, pathlib.Path)):
+        elif isinstance(patch_df, str | pathlib.Path):
             print(f'[INFO] Reading "{patch_df}".')
             if re.search(r"\..?sv$", str(patch_df)):
                 self.patch_df = load_from_csv(
@@ -477,7 +477,7 @@ class PatchContextDataset(PatchDataset):
 
         if isinstance(total_df, pd.DataFrame):
             self.total_df = total_df
-        elif isinstance(total_df, (str, pathlib.Path)):
+        elif isinstance(total_df, str | pathlib.Path):
             print(f'[INFO] Reading "{total_df}".')
             if re.search(r"\..?sv$", str(total_df)):
                 self.total_df = load_from_csv(

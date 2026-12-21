@@ -54,7 +54,8 @@ def downloader_obj(mock_get_manifest):
     versions = [3, 3, 2]
     uris = ["https://annotations.allmaps.org/manifests/a0d6d3379cfd9f0a", None, None]
     files = [
-        load_iiif_presentation(file, version) for file, version in zip(files, versions)
+        load_iiif_presentation(file, version)
+        for file, version in zip(files, versions, strict=True)
     ]
     return IIIFDownloader(files, iiif_uris=uris)
 

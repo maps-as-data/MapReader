@@ -1169,7 +1169,7 @@ class SheetDownloader:
                     "[ERROR] Currently only UK is implemented. \
 Try passing coordinates (min_x, max_x, min_y, max_y) instead or leave blank to auto-set map extent."
                 )
-        elif isinstance(map_extent, (list, tuple)):
+        elif isinstance(map_extent, list | tuple):
             ax.set_extent(map_extent)
         else:
             pass

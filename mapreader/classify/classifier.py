@@ -346,7 +346,7 @@ class ClassifierContainer:
             lrs = np.geomspace(min_lr, max_lr, len(list(self.model.named_parameters())))
         params2optimize = [
             {"params": params, "learning rate": lr}
-            for (_, params), lr in zip(self.model.named_parameters(), lrs)
+            for (_, params), lr in zip(self.model.named_parameters(), lrs, strict=True)
         ]
 
         return params2optimize

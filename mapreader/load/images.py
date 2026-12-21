@@ -403,7 +403,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             else:
                 metadata_df = metadata.copy(deep=True)
 
-        elif isinstance(metadata, (str, pathlib.Path)):
+        elif isinstance(metadata, str | pathlib.Path):
             if re.search(r"\.xls.*$", str(metadata)):  # xls or xlsx
                 if usecols:
                     metadata_df = load_from_excel(
@@ -2227,14 +2227,14 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             self.parents = {}
             self.patches = {}
 
-        if isinstance(parent_path, (str, pathlib.Path)):
+        if isinstance(parent_path, str | pathlib.Path):
             parent_df = load_from_csv(
                 parent_path, index_col=index_col_parent, delimiter=delimiter
             )
         else:
             parent_df = None
 
-        if isinstance(patch_path, (str, pathlib.Path)):
+        if isinstance(patch_path, str | pathlib.Path):
             patch_df = load_from_csv(
                 patch_path, index_col=index_col_patch, delimiter=delimiter
             )
