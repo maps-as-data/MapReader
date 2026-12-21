@@ -59,6 +59,7 @@ def mock_response(monkeypatch, sample_dir):
         return outputs
 
     monkeypatch.setattr(DefaultPredictor, "__call__", mock_pred)
+    monkeypatch.setattr(ViTAEPredictor, "__call__", mock_pred)
 
 
 @pytest.fixture

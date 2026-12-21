@@ -50,8 +50,10 @@ class ClassifierContainer:
     device : str, optional
         The device to be used for training and storing models.
         Can be set to "default", "cpu", "cuda:0", etc. By default, "default".
-    input_size : int, optional
+    input_size : tuple of int, optional
         The expected input size of the model. Default is ``(224,224)``.
+        For Hugging Face models (``huggingface=True``), the size is taken
+        from the model's image processor unless set here.
     is_inception : bool, optional
         Whether the model is an Inception-style model.
         Default is ``False``.
@@ -108,7 +110,7 @@ class ClassifierContainer:
         labels_map: dict[int, str] | None = None,
         dataloaders: dict[str, DataLoader] | None = None,
         device: str = "default",
-        input_size: int = (224, 224),
+        input_size: tuple[int, int] | None = None,
         is_inception: bool = False,
         load_path: str | None = None,
         force_device: bool = False,
@@ -151,11 +153,12 @@ class ClassifierContainer:
             print("[INFO] Initializing model.")
             if isinstance(model, nn.Module):
                 self.model = model.to(self.device)
-                self.input_size = input_size
+                self.input_size = input_size if input_size is not None else (224, 224)
                 self.is_inception = is_inception
             elif isinstance(model, str):
                 if huggingface:
                     try:
+                        import transformers
                         from transformers import (
                             AutoImageProcessor,
                             AutoModelForImageClassification,
@@ -164,19 +167,25 @@ class ClassifierContainer:
                         raise ImportError(
                             "Hugging Face models require the 'transformers' library: 'pip install transformers'."
                         )
+                    self._check_hf_labels_map()
                     print(f"[INFO] Initializing Hugging Face model: {model}")
-                    num_labels = len(self.labels_map)
+                    # transformers 5 loads weights in their saved dtype by default
+                    dtype_kwarg = (
+                        "dtype"
+                        if int(transformers.__version__.split(".")[0]) >= 5
+                        else "torch_dtype"
+                    )
                     self.model = AutoModelForImageClassification.from_pretrained(
-                        model, num_labels=num_labels, ignore_mismatched_sizes=True
+                        model,
+                        id2label=self.labels_map,
+                        label2id={label: i for i, label in self.labels_map.items()},
+                        ignore_mismatched_sizes=True,
+                        **{dtype_kwarg: torch.float32},
                     ).to(self.device)
-                    hf_processor = AutoImageProcessor.from_pretrained(model)
-                    size = getattr(hf_processor, "size", {})
-                    if "height" in size and "width" in size:
-                        size = (size["height"], size["width"])
-                    elif "shortest_edge" in size:
-                        size = (size["shortest_edge"], size["shortest_edge"])
-                    else:
-                        size = input_size
+                    if input_size is None:
+                        hf_processor = AutoImageProcessor.from_pretrained(model)
+                        input_size = self._get_hf_input_size(hf_processor)
+                    self.input_size = input_size
                     self.is_inception = False
                 else:
                     self._initialize_model(model, **kwargs)
@@ -205,6 +214,41 @@ class ClassifierContainer:
 
         for set_name, dataloader in self.dataloaders.items():
             print(f'[INFO] Loaded "{set_name}" with {len(dataloader.dataset)} items.')
+
+    def _check_hf_labels_map(self) -> None:
+        """Check that ``labels_map`` maps 0 to n-1 to unique labels, as Hugging Face models need."""
+        keys = sorted(self.labels_map.keys())
+        values = list(self.labels_map.values())
+        if keys != list(range(len(keys))) or len(set(values)) != len(values):
+            raise ValueError(
+                "[ERROR] For Hugging Face models, ``labels_map`` must map the indices 0 to n-1 to unique labels."
+            )
+
+    @staticmethod
+    def _get_hf_input_size(hf_processor) -> tuple[int, int]:
+        """Get the input size from a Hugging Face image processor.
+
+        Uses ``crop_size`` if the processor center-crops, otherwise ``size``.
+        Falls back to ``(224, 224)``.
+        """
+
+        def _get(size, key):
+            if isinstance(size, dict):
+                return size.get(key)
+            return getattr(size, key, None)
+
+        attrs = ["size"]
+        if getattr(hf_processor, "do_center_crop", False):
+            attrs.insert(0, "crop_size")
+        for attr in attrs:
+            size = getattr(hf_processor, attr, None)
+            if size is None:
+                continue
+            if _get(size, "height") and _get(size, "width"):
+                return (_get(size, "height"), _get(size, "width"))
+            if _get(size, "shortest_edge"):
+                return (_get(size, "shortest_edge"), _get(size, "shortest_edge"))
+        return (224, 224)
 
     def _initialize_model(
         self,
