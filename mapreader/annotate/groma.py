@@ -210,6 +210,9 @@ class Groma:
         9 entries or ``mode`` is not "suggest" or "blind".
     """
 
+    #: Hand-checked suggestions needed before bulk accept stops warning.
+    min_checked = 20
+
     def __init__(
         self,
         patch_df: str | pathlib.Path | pd.DataFrame,
@@ -961,8 +964,44 @@ class Groma:
             return 0
         label_idx, confidence = suggestions
         rows = rows[(self._y[rows] < 0) & (confidence[rows] >= self.threshold)]
+        if len(rows):
+            warning = self._calibration_warning(self.threshold)
+            if warning is not None:
+                print(f"[WARNING] {warning}")
+                self._toast(warning)
         self._set_labels(rows, label_idx[rows], accepted=True)
         return len(rows)
+
+    def _calibration_warning(self, threshold: float) -> str | None:
+        """
+        Checks whether suggestions at or above the threshold have been shown to
+        be reliable by hand labels made while they were suggested, and returns a
+        warning if not (too few checked, or agreement below the threshold).
+        """
+        data = self.get_labelled_data()
+        checked = data[
+            (data["source"] != "accepted")
+            & data["suggested_label"].notna()
+            & (data["confidence"].astype(float) >= threshold)
+        ]
+        if len(checked) < self.min_checked:
+            return (
+                f"Only {len(checked)} suggestions at or above {threshold:.0%} "
+                "confidence have been checked against hand labels, so it is not "
+                "known yet how reliable they are. Label more patches by hand "
+                "first, or see calibration()."
+            )
+        agreement = float(
+            (checked[self.label_col] == checked["suggested_label"]).mean()
+        )
+        if agreement < threshold:
+            return (
+                f"Hand labels agreed with only {agreement:.0%} of the "
+                f"{len(checked)} suggestions checked at or above {threshold:.0%} "
+                "confidence, so accepted labels may be less reliable than the "
+                "threshold suggests. See calibration()."
+            )
+        return None
 
     def _parent_row(self, parent_id: str) -> pd.Series | None:
         if self.parent_df is None:
@@ -1146,6 +1185,13 @@ class Groma:
         -------
         int
             Number of suggestions accepted.
+
+        Notes
+        -----
+        Suggestions are accepted either way, but a warning is shown when fewer
+        than ``min_checked`` suggestions at or above the threshold have been
+        checked against hand labels, or when hand labels agreed with them less
+        often than the threshold implies (see ``calibration``).
         """
         if threshold is not None:
             self.threshold = threshold
@@ -1633,7 +1679,7 @@ class Groma:
                 )
                 + "; accepted suggestions were "
                 + ("" if self.train_on_accepted else "not ")
-                + "used for training."
+                + "used to train the suggestions."
             )
         n_unsure = int((self.patch_df["flag"] == "unsure").sum())
         n_notes = int(self.patch_df["note"].notna().sum())
@@ -1665,6 +1711,13 @@ class Groma:
                 f"| {self.codebook[label]['description']} |"
             )
         lines.append("")
+        if (data["source"] == "accepted").any():
+            lines += [
+                "Accepted suggestions are left out when the annotations are loaded "
+                "for training with ``AnnotationsLoader``, unless "
+                "``include_accepted=True`` is passed.",
+                "",
+            ]
 
         calibration = self.calibration()
         if calibration["n"].sum():

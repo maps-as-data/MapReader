@@ -49,6 +49,7 @@ class AnnotationsLoader:
         append: bool = True,
         scramble_frame: bool = False,
         reset_index: bool = False,
+        include_accepted: bool = False,
     ):
         """
         Loads annotations from a CSV/TSV/geojson file, a pandas DataFrame or a geopandas GeoDataFrame.
@@ -88,6 +89,10 @@ class AnnotationsLoader:
             Whether to shuffle the rows of the DataFrame, by default False.
         reset_index : bool, optional
             Whether to reset the index of the DataFrame (e.g. after shuffling), by default False.
+        include_accepted : bool, optional
+            Whether to load labels that were suggested and accepted in bulk in ``Groma``
+            (``source`` column "accepted") rather than labelled by hand.
+            By default False, so that the classifier is trained on hand labels only.
 
         Raises
         ------
@@ -119,6 +124,14 @@ class AnnotationsLoader:
             raise ValueError(
                 "[ERROR] Please pass ``annotations`` as a path to a CSV/TSV/geojson file, a pandas DataFrame or a geopandas GeoDataFrame."
             )
+
+        if "source" in annotations.columns and not include_accepted:
+            accepted = annotations["source"] == "accepted"
+            if accepted.any():
+                print(
+                    f"[INFO] Leaving out {accepted.sum()} accepted suggestions (pass ``include_accepted=True`` to load them)."
+                )
+                annotations = annotations[~accepted]
 
         if images_dir:
             abs_images_dir = os.path.abspath(images_dir)

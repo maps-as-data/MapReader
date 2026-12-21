@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -229,6 +230,68 @@ def test_accept_respects_threshold(groma):
     groma._on_custom_msg(None, {"kind": "accept", "cells": list(range(24))}, [])
     assert groma._view._stats["accepted"] == expected
     assert groma.accept(threshold=1.01) == 0
+
+
+def test_accept_warns_until_calibrated(groma, capsys):
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma.threshold = 0.5
+    capsys.readouterr()
+
+    # nothing checked by hand yet: accepted anyway, with a warning
+    assert groma.accept() == 20
+    assert "Only 0 suggestions" in capsys.readouterr().out
+    groma.undo()
+
+    # hand labels made while suggestions were shown, all in agreement
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[2:4]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[2:4]), "label": 1}, []
+    )
+    groma.min_checked = 4
+    capsys.readouterr()
+    assert groma.accept() == 16
+    assert "[WARNING]" not in capsys.readouterr().out
+    groma.undo()
+
+    # hand labels that contradict the suggestions
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[4:10]), "label": 1}, []
+    )
+    capsys.readouterr()
+    groma.accept()
+    assert "agreed with only" in capsys.readouterr().out
+
+
+def test_annotations_file_loads_for_training(groma):
+    from mapreader.classify.load_annotations import AnnotationsLoader
+
+    red, blue = left(groma), right(groma)
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:2]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:2]), "label": 1}, []
+    )
+    groma.threshold = 0.5
+    groma.accept()
+
+    annots = AnnotationsLoader()
+    annots.load(groma.annotations_file)
+    assert sorted(annots.annotations.index) == sorted(red[:2] + blue[:2])
+    assert set(annots.labels_map.values()) == {"red", "blue"}
+    assert annots.annotations["image_path"].map(os.path.exists).all()
+
+    annots = AnnotationsLoader()
+    annots.load(groma.annotations_file, include_accepted=True)
+    assert len(annots.annotations) == 24
 
 
 def test_blind_mode(map_dfs):
@@ -706,7 +769,8 @@ def test_report(groma, map_dfs):
     assert "1 patch was marked unsure and 0 have notes" in report
     assert "at a confidence of at least 0.60" in report
     assert "logistic regression on colour features" in report
-    assert "accepted suggestions were not used for training" in report
+    assert "accepted suggestions were not used to train the suggestions" in report
+    assert "include_accepted=True" in report
     assert "| red | 2 | 0 |" in report
     # the threshold of each accepted suggestion is recorded
     accepted = groma.get_labelled_data().query("source == 'accepted'")
