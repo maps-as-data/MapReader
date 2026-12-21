@@ -56,3 +56,8 @@ For example, if you would like to use venv, open your terminal and use the follo
    .. code-block:: bash
 
       source mapreader/bin/activate
+
+Here's what that looks like in the terminal:
+
+.. asciinema:: 1-venv.cast
+   :rows: 10

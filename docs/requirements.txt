@@ -6,5 +6,6 @@ sphinx-autobuild
 sphinx-copybutton
 sphinx-togglebutton
 sphinx_rtd_theme
+sphinxcontrib-asciinema
 sphinxcontrib-napoleon
 sphinxemoji
