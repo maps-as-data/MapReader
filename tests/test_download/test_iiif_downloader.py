@@ -225,6 +225,53 @@ def test_save_maps(tmp_path, mock_download_image, mock_get_manifest):
     }
 
 
+def test_save_maps_multi_canvas_manifest(
+    tmp_path, mock_download_image, mock_get_manifest
+):
+    # manifest2.json is a Library of Congress Sanborn manifest with two sheets
+    # (canvases): MapReader should save one png and one metadata row per canvas.
+    downloader = IIIFDownloader("manifest2.json", iiif_versions=2)
+    downloader.save_maps(path_save=tmp_path)
+
+    pngs = sorted(f for f in os.listdir(tmp_path) if f.endswith(".png"))
+    assert pngs == [
+        "g3974am.g3974am_g000031927.seq-1..png",
+        "g3974am.g3974am_g000031927.seq-2..png",
+    ]
+    metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+    assert list(metadata.columns) == ["filename", "iiif_uri", "iiif_image_id"]
+    assert len(metadata) == 2
+    assert set(metadata["iiif_uri"]) == {
+        "https://www.loc.gov/item/sanborn00003_001/manifest.json"
+    }
+    # filename column has no file extension
+    assert list(metadata["filename"]) == [
+        "g3974am.g3974am_g000031927.seq-1.",
+        "g3974am.g3974am_g000031927.seq-2.",
+    ]
+    assert list(metadata["iiif_image_id"]) == [
+        "https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000031927:00003_1927-0001",
+        "https://tile.loc.gov/image-services/iiif/service:gmd:gmd397m:g3974m:g3974am:g3974am_g000031927:00003_1927-0002",
+    ]
+
+
+def test_save_maps_subset_of_canvases(
+    tmp_path, mock_download_image, mock_get_manifest
+):
+    # Keep only some sheets by trimming the canvases before downloading
+    manifest = load_iiif_presentation("manifest2.json", 2)
+    canvases = manifest.sequences[0].canvases
+    manifest.sequences[0].canvases = [c for c in canvases if c.label == "Page 2"]
+
+    downloader = IIIFDownloader(manifest)
+    downloader.save_maps(path_save=tmp_path)
+
+    pngs = [f for f in os.listdir(tmp_path) if f.endswith(".png")]
+    assert pngs == ["g3974am.g3974am_g000031927.seq-2..png"]
+    metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+    assert len(metadata) == 1
+
+
 def test_save_map_from_str(tmp_path, mock_download_image, mock_get_manifest):
     downloader = IIIFDownloader(
         [],
