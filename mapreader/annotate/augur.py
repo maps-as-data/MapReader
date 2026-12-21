@@ -12,7 +12,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 def colour_features(
-    image_paths: list[str | pathlib.Path],
+    image_paths: list[str | pathlib.Path | Image.Image],
     size: int = 32,
 ) -> np.ndarray:
     """
@@ -24,8 +24,9 @@ def colour_features(
 
     Parameters
     ----------
-    image_paths : list of str or pathlib.Path
-        Paths to the patch images.
+    image_paths : list of str, pathlib.Path or PIL.Image.Image
+        Paths to the patch images, or the images themselves (e.g. read from a
+        IIIF server).
     size : int, optional
         Size (in pixels) to which each patch is resized before computing
         features, by default 32.
@@ -37,7 +38,12 @@ def colour_features(
     """
     features = []
     for image_path in image_paths:
-        img = Image.open(image_path).convert("RGB").resize((size, size))
+        img = (
+            image_path
+            if isinstance(image_path, Image.Image)
+            else Image.open(image_path)
+        )
+        img = img.convert("RGB").resize((size, size))
         rgb = np.asarray(img, dtype=np.float32) / 255.0
         hsv = np.asarray(img.convert("HSV"), dtype=np.float32) / 255.0
         grey = rgb.mean(axis=2)
