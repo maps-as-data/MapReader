@@ -20,6 +20,15 @@ To install ``mapreader`` without the text spotting dependencies (i.e. just the c
 
 .. note:: To install the dev dependencies too, use ``pip install "mapreader[dev]"``.
 
+.. admonition:: Updating an existing installation
+   :class: tip
+
+   To update a PyPI installation of MapReader to the latest release, run:
+
+   .. code-block:: bash
+
+      pip install --upgrade mapreader
+
 Method 2: Install from source
 -----------------------------
 
@@ -56,6 +65,20 @@ Finally, to install the text spotting dependencies, from the `MapReader` directo
 .. code-block:: bash
 
    pip install -r text-requirements.txt
+
+.. admonition:: Updating an existing installation
+   :class: tip
+
+   If you have already cloned the MapReader repository, you do not need to clone it again to update MapReader.
+   Instead, from the ``MapReader`` directory, pull the latest changes and reinstall:
+
+   .. code-block:: bash
+
+      cd MapReader
+      git pull
+      pip install .
+
+   If you use the text spotting functionality, you should also re-run ``pip install -r text-requirements.txt`` in case its dependencies have changed.
 
 ..
    Method 3: Install via conda (**EXPERIMENTAL**)
