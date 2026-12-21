@@ -482,7 +482,9 @@ def test_export_iiif_patches(iiif_server, tmp_path):
     groma._accept_rows(np.array([groma.patch_df.index.get_loc(others[0])]))
 
     path = groma.export()
-    assert path == f"{tmp_path}/annotations/task_#{groma.username}#_export.csv"
+    assert path == os.path.join(
+        f"{tmp_path}/annotations", f"task_#{groma.username}#_export.csv"
+    )
     exported = pd.read_csv(path, index_col=0)
     assert len(exported) == 3
     patches_dir = tmp_path / "annotations" / f"task_#{groma.username}#_patches"
