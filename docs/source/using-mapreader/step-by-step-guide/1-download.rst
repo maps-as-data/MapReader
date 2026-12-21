@@ -667,7 +667,9 @@ E.g.:
      downloader.save_maps()
 
 By default, this will save your maps in a ``maps`` directory and create a ``metadata.csv`` file containing information about your maps.
-Again, each map will be saved using the unique ID from its IIIF image server as its filename - this will be saved in the ``filename`` column of your metadata.csv.
+Again, each map will be saved using the unique ID from its IIIF image server as its filename - this will be saved in the ``id`` column of your metadata.csv.
+
+If your manifest is a IIIF Presentation API version 3 annotation with a selector (e.g. a Georeference Annotation created by `Allmaps <https://allmaps.org/>`_), a masked version of the map will also be saved. This is the image masked to show only the polygon created when annotating.
 
 After downloading, your directory will look like this:
 
@@ -679,8 +681,30 @@ After downloading, your directory will look like this:
         ├── map1.png
         ├── map2.png
         ├── map3.png
+        ├── map1_masked.png  (only if the annotation has a selector)
         ├── ...
         └── metadata.csv
+
+Your metadata.csv will contain one row per saved image, with the following columns:
+
+- ``name`` - the file name of the image (e.g. ``map1.png`` or ``map1_masked.png``).
+- ``id`` - the unique ID of the map, shared by the unmasked and masked images.
+- ``iiif_uri`` - the URI of the IIIF manifest or annotation the map was downloaded from.
+- ``iiif_image_id`` - the ID of the image on its IIIF image server.
+- ``masked`` - whether the image is the masked version.
+
+Since the ``name`` column matches the file names of your images, you can add this metadata to your maps directly when loading them (see :doc:`Load </using-mapreader/step-by-step-guide/2-load>`):
+
+.. code-block:: python
+
+     from mapreader import loader
+
+     my_files = loader("./maps/*.png")
+     my_files.add_metadata("./maps/metadata.csv")
+
+This gives each of your maps an ``iiif_image_id``, which is needed to export your predictions as IIIF annotations later on.
+
+.. note:: Older versions of MapReader wrote a ``filename`` column (without the file extension) instead of ``name`` and ``id``. Running ``save_maps`` again with the same ``path_save`` will update your metadata.csv to the new format, without downloading your maps again.
 
 As above, if you'd like to save your maps somewhere else, you can specify the ``path_save`` argument (as in the XYZ download methods):
 

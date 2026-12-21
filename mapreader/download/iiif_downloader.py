@@ -27,10 +27,12 @@ from tqdm.auto import tqdm
 class IIIFDownloader:
     def __init__(
         self,
-        iiif: str
-        | IIIFPresentation3
-        | IIIFPresentation2
-        | list[str | IIIFPresentation3 | IIIFPresentation2],
+        iiif: (
+            str
+            | IIIFPresentation3
+            | IIIFPresentation2
+            | list[str | IIIFPresentation3 | IIIFPresentation2]
+        ),
         iiif_versions: int | float | str | list[int | float | str] = "infer",
         iiif_uris: str | list[str] | None = None,
     ):
@@ -339,7 +341,6 @@ class IIIFDownloader:
                 )
         iiif_uri = iiif_obj.id
 
-        metadata_cols = ["filename", "iiif_uri", "iiif_image_id"]
         for annot in tqdm(iiif_obj.collect_annotations()):
             # Get the IIIF Image id
             if isinstance(iiif_obj, IIIFPresentation3):
@@ -356,67 +357,99 @@ class IIIFDownloader:
                 os.makedirs(path_save, exist_ok=True)
             if os.path.exists(f"{path_save}/{fname}.png"):
                 print(f"[INFO] '{fname}' already exists. Skipping download.")
-                continue
-
-            metadata_dict = {
-                "filename": fname,
-                "iiif_uri": iiif_obj.id,
-                "iiif_image_id": iiif_image_id,
-            }
-
-            # Download image
-            image = self.download_image(iiif_version, annot)
-            image.save(f"{path_save}/{fname}.png")
-
-            if isinstance(iiif_obj, IIIFPresentation3):
-                if "selector" in annot.target.keys():
-                    # Idenfity annotation bounds
-                    svg = BeautifulSoup(annot.target["selector"]["value"], "xml").find(
-                        "svg"
-                    )
-                    points = svg.find("polygon")["points"]
-                    points = np.array(
-                        [
-                            [int(x), int(y)]
-                            for x, y in [point.split(",") for point in points.split()]
-                        ]
-                    )  # points are x, y (i.e col, row)
-
-                    # -- Mask image to annotation bounds
-                    # Convert to numpy array
-                    image_array = np.array(image)
-
-                    # Create mask
-                    polygon = Polygon(points)
-                    mask_image = Image.new(
-                        "L", (image_array.shape[1], image_array.shape[0]), 0
-                    )
-                    ImageDraw.Draw(mask_image).polygon(
-                        polygon.exterior.coords, outline=1, fill=1
-                    )
-                    mask = np.array(mask_image)
-
-                    # Apply mask
-                    image_array = image_array * mask[:, :, None]
-
-                    masked_image = Image.fromarray(image_array)
-                    masked_image.save(f"{path_save}/{fname}_masked.png")
-
-            new_metadata_df = pd.DataFrame.from_dict(metadata_dict, orient="index").T
-
-            metadata_path = f"{path_save}/metadata.csv"
-            if os.path.exists(metadata_path):
-                existing_metadata_df = pd.read_csv(metadata_path, index_col=0)
-                metadata_df = pd.concat(
-                    [existing_metadata_df, new_metadata_df], ignore_index=True
-                )
-                metadata_df = metadata_df.loc[
-                    metadata_df.astype(str).drop_duplicates(subset=metadata_cols).index
-                ]
             else:
-                metadata_df = new_metadata_df
+                # Download image
+                image = self.download_image(iiif_version, annot)
+                image.save(f"{path_save}/{fname}.png")
 
-            metadata_df.to_csv(metadata_path)
+                if isinstance(iiif_obj, IIIFPresentation3):
+                    if "selector" in annot.target.keys():
+                        self._save_masked_png(
+                            image, annot, f"{path_save}/{fname}_masked.png"
+                        )
+
+            # One row per file on disk, so the metadata can be added to
+            # ``MapImages`` loaded from ``path_save`` with ``add_metadata``.
+            rows = [
+                {
+                    "name": name,
+                    "id": fname,
+                    "iiif_uri": iiif_uri,
+                    "iiif_image_id": iiif_image_id,
+                    "masked": masked,
+                }
+                for name, masked in [
+                    (f"{fname}.png", False),
+                    (f"{fname}_masked.png", True),
+                ]
+                if os.path.exists(f"{path_save}/{name}")
+            ]
+            if rows:
+                self._update_metadata(pd.DataFrame(rows), f"{path_save}/metadata.csv")
+
+    @staticmethod
+    def _save_masked_png(image: Image.Image, annot, path: str):
+        """Mask an image to the polygon in its annotation's selector and save it."""
+        # Idenfity annotation bounds
+        svg = BeautifulSoup(annot.target["selector"]["value"], "xml").find("svg")
+        points = svg.find("polygon")["points"]
+        points = np.array(
+            [
+                [int(x), int(y)]
+                for x, y in [point.split(",") for point in points.split()]
+            ]
+        )  # points are x, y (i.e col, row)
+
+        # -- Mask image to annotation bounds
+        # Convert to numpy array
+        image_array = np.array(image)
+
+        # Create mask
+        polygon = Polygon(points)
+        mask_image = Image.new("L", (image_array.shape[1], image_array.shape[0]), 0)
+        ImageDraw.Draw(mask_image).polygon(polygon.exterior.coords, outline=1, fill=1)
+        mask = np.array(mask_image)
+
+        # Apply mask
+        image_array = image_array * mask[:, :, None]
+
+        masked_image = Image.fromarray(image_array)
+        masked_image.save(path)
+
+    @staticmethod
+    def _update_metadata(new_metadata_df: pd.DataFrame, metadata_path: str):
+        """Add rows to the ``save_maps`` metadata.csv, dropping duplicates.
+
+        Metadata written by older versions of MapReader has a ``filename``
+        column (the file name without extension) instead of ``name`` and
+        ``id``. These rows are converted to the new format.
+
+        ``name`` is kept unique (first row wins), since each file is only
+        downloaded once even if several IIIF objects point to it.
+        """
+        if os.path.exists(metadata_path):
+            existing_metadata_df = pd.read_csv(metadata_path, index_col=0)
+            if (
+                "filename" in existing_metadata_df.columns
+                and "name" not in existing_metadata_df.columns
+            ):
+                existing_metadata_df = existing_metadata_df.rename(
+                    columns={"filename": "id"}
+                )
+                existing_metadata_df.insert(
+                    0, "name", existing_metadata_df["id"].astype(str) + ".png"
+                )
+                existing_metadata_df["masked"] = False
+            metadata_df = pd.concat(
+                [existing_metadata_df, new_metadata_df], ignore_index=True
+            )
+            metadata_df = metadata_df.loc[
+                metadata_df.astype(str).drop_duplicates(subset=["name"]).index
+            ]
+        else:
+            metadata_df = new_metadata_df
+
+        metadata_df.to_csv(metadata_path)
 
     def download_image(iiif, iiif_version, annot):
         image_url = annot.get_image_url()
