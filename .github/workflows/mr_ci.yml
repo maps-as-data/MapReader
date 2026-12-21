@@ -1,8 +1,10 @@
 ---
-name: Units Tests
+name: Tests
 
 on:
-  # Manual trigger only
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 # Cancel existing tests on the same PR if a new commit is added to a pull request
@@ -24,6 +26,16 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
+      # Estimate the energy used by each part of the CI run (see #571)
+      - name: Start energy measurement
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: start-measurement
+          # Don't send measurements to the Green Coding API
+          send-data: false
+        if: runner.os == 'Linux'
+        continue-on-error: true
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -43,6 +55,14 @@ jobs:
           python -m pip install ".[dev]"
           python -m pip install pytest-cov
 
+      - name: Measure energy (install dependencies)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "install dependencies"
+        if: runner.os == 'Linux'
+        continue-on-error: true
+
       - name: Quality Assurance
         run: |
           python -m flake8 ./mapreader/ --count --select=E9,F63,F7,F82, --ignore=F821 --show-source --statistics
@@ -52,4 +72,19 @@ jobs:
 
       - name: Test with pytest
         run: |
-          python -m pytest ./tests --ignore=tests/test_text_spotting/
+          python -m pytest ./tests --ignore=tests/test_text_spotting/ --durations=15
+
+      - name: Measure energy (tests)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "pytest"
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
+
+      - name: Show energy results
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: display-results
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
