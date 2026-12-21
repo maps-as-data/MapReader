@@ -315,6 +315,8 @@ You can save your georeferenced predictions to a geojson file for loading into G
 
 This will save the predictions to a geojson file, with each text prediction as a separate feature.
 
+.. tip:: If your maps are georeferenced IIIF resources (e.g. from Allmaps), see :ref:`GeoJSON_from_georeferenced_IIIF` for the full workflow from download to GeoJSON.
+
 By default, the geometry column will contain the polygon representing the bounding box of your text.
 If instead you would like to save just the centroid of this polygon, you can set the ``centroid`` argument:
 
