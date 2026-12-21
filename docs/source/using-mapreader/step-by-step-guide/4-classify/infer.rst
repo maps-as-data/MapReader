@@ -64,10 +64,10 @@ There are a number of options for the ``model`` argument:
 
             #EXAMPLE
             import torch
-            from transformers import AutoFeatureExtractor, AutoModelForImageClassification
+            from transformers import AutoImageProcessor, AutoModelForImageClassification
             from mapreader import ClassifierContainer
 
-            extractor = AutoFeatureExtractor.from_pretrained("davanstrien/autotrain-mapreader-5000-40830105612")
+            processor = AutoImageProcessor.from_pretrained("davanstrien/autotrain-mapreader-5000-40830105612")
             my_model = AutoModelForImageClassification.from_pretrained("davanstrien/autotrain-mapreader-5000-40830105612")
             labels_map = {0: "no_railspace", 1: "railspace"}
 
