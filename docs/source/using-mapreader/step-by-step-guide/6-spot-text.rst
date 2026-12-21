@@ -349,6 +349,44 @@ This is done using the ``to_iiif_annotations`` method:
 This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
 Each annotation's ``target`` links back to the source IIIF image service, so the output can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
 
+The annotations are saved in an ``AnnotationPage`` (see :ref:`iiif_annotation_format` below).
+
+.. _iiif_annotation_format:
+
+The annotation format
+^^^^^^^^^^^^^^^^^^^^^
+
+``to_iiif_annotations`` (here, and in the ``ClassifierContainer``) saves a single `AnnotationPage <https://www.w3.org/TR/annotation-model/#annotation-page>`__, with the annotations in its ``items`` list:
+
+.. code-block:: json
+
+    {
+      "@context": [
+        "http://www.w3.org/ns/anno.jsonld",
+        {"@version": 1.1, "mapreader": "https://mapreader.readthedocs.io/ns#", "score": {"...": "..."}, "patch_id": "mapreader:patch_id", "line": {"...": "..."}},
+        "http://iiif.io/api/presentation/3/context.json"
+      ],
+      "id": "urn:uuid:9c1b0a0e-...",
+      "type": "AnnotationPage",
+      "items": [
+        {
+          "id": "urn:uuid:3f6e2d4a-...",
+          "type": "Annotation",
+          "motivation": "supplementing",
+          "body": {"type": "TextualBody", "format": "text/plain", "value": "LONDON", "score": 0.93, "patch_id": "patch-0-0-1000-1000-#map.png#.png", "line": [[10.0, 20.0], [110.0, 20.0]]},
+          "target": {
+            "type": "SpecificResource",
+            "source": {"id": "https://example.com/iiif/2/map", "type": "ImageService2"},
+            "selector": {"type": "SvgSelector", "value": "<svg xmlns=\"http://www.w3.org/2000/svg\"><polygon points=\"...\"/></svg>"}
+          }
+        }
+      ]
+    }
+
+- Every annotation, and the page, has an ``id``. By default these are random ``urn:uuid:`` IRIs. If you will publish the file on the web, pass its URL as ``base_iri`` (e.g. ``my_runner.to_iiif_annotations("iiif_text_preds.json", base_iri="https://example.org/iiif_text_preds.json")``). The page's ``id`` is then the URL itself, and each annotation's ``id`` is ``<base_iri>#annotation-<n>``.
+- Text predictions use the ``supplementing`` motivation, which is defined by the `IIIF Presentation API 3 <https://iiif.io/api/presentation/3.0/#values-for-motivation>`__ (for text transcribed from an image), so the IIIF Presentation 3 context is included. Patch classifications use the W3C ``classifying`` motivation.
+- ``score``, ``patch_id`` and ``line`` are not Web Annotation terms, so they are defined in a small MapReader context (the second item of ``@context``). ``line`` (the text's baseline, as a list of ``[x, y]`` pixel coordinates) is only written for text predictions that have one.
+
 To put the annotations on a web map, on top of a modern basemap, see :doc:`/using-mapreader/viewing-iiif-annotations-leaflet`.
 
 

@@ -17,7 +17,12 @@ from shapely.strtree import STRtree
 from tqdm.auto import tqdm
 
 from mapreader import MapImages
-from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
+from mapreader.utils.iiif_annotations import (
+    _check_base_iri,
+    annotation_iri,
+    build_web_annotation,
+    save_web_annotations,
+)
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
 
 from .dataclasses import GeoPrediction, ParentPrediction, PatchPrediction
@@ -636,8 +641,9 @@ class DetRunner:
     def to_iiif_annotations(
         self,
         path_save: str | pathlib.Path,
+        base_iri: str | None = None,
     ) -> None:
-        """Save the parent predictions as a list of W3C Web Annotations linked to the source IIIF Image Service.
+        """Save the parent predictions as an annotation page of W3C Web Annotations linked to the source IIIF Image Service.
 
         Predictions must be in pixel coordinates!
 
@@ -645,7 +651,15 @@ class DetRunner:
         ----------
         path_save : str | pathlib.Path
             Path to save the JSON file.
+        base_iri : str | None, optional
+            The URL the JSON file will be published at, if any. It is used as
+            the annotation page's ``id``, and each annotation's ``id`` is
+            ``{base_iri}#annotation-{n}``. If ``None`` (the default), random
+            ``urn:uuid:`` IRIs are used instead.
         """
+        if base_iri is not None:
+            _check_base_iri(base_iri)
+
         if self.parent_predictions == {}:
             raise ValueError(
                 "[ERROR] No parent predictions found. Run `convert_to_parent_pixel_bounds` first."
@@ -675,10 +689,11 @@ class DetRunner:
                         iiif_image_id=iiif_image_id,
                         body=body,
                         motivation="supplementing",
+                        annotation_id=annotation_iri(base_iri, len(annotations)),
                     )
                 )
 
-        save_web_annotations(annotations, path_save)
+        save_web_annotations(annotations, path_save, page_id=base_iri)
 
     def show_predictions(
         self,
