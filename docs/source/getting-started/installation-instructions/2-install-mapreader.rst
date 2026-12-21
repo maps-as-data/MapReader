@@ -64,7 +64,9 @@ Finally, to install the text spotting dependencies, from the `MapReader` directo
 
 .. code-block:: bash
 
-   pip install -r text-requirements.txt
+   pip install --no-build-isolation -r text-requirements.txt
+
+.. note:: The ``--no-build-isolation`` flag is required because detectron2 and the text spotting frameworks import ``torch`` in their ``setup.py`` files. Without it, recent versions of pip build them in an isolated environment where ``torch`` is not installed, and the install fails with ``Getting requirements to build wheel did not run successfully``.
 
 .. admonition:: Updating an existing installation
    :class: tip
