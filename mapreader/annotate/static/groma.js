@@ -606,7 +606,7 @@ function render({ model, el }) {
         },
         "Reset to defaults",
       ),
-      h("div", { class: "groma-muted groma-settings-note" }, "Saved for you in ~/.config/mapreader/groma.json"),
+      h("div", { class: "groma-muted groma-settings-note" }, `Saved for you in ${model.get("_settings_path") || "~/.config/mapreader/groma.json"}`),
     );
   }
 

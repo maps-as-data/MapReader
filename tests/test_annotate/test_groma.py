@@ -585,6 +585,8 @@ def test_settings(groma, map_dfs, config_dir):
     parent_df, patch_df, tmp_path = map_dfs
     assert groma.settings["theme"] == "light"
     assert groma.settings["label_opacity"] == 0.38
+    # the settings panel names the file actually used
+    assert groma._view._settings_path == str(config_dir / "mapreader" / "groma.json")
 
     # a change in the settings panel is saved and applies label colours
     groma._view.settings = {

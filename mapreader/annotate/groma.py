@@ -110,6 +110,7 @@ class _GromaView(anywidget.AnyWidget):
     _codebook = traitlets.List().tag(sync=True)
     _review = traitlets.Dict().tag(sync=True)
     settings = traitlets.Dict().tag(sync=True)
+    _settings_path = traitlets.Unicode("").tag(sync=True)
     _sheet = traitlets.Dict().tag(sync=True)
     _focus = traitlets.Int(-1).tag(sync=True)
     _focus_image = traitlets.Unicode("").tag(sync=True)
@@ -348,6 +349,7 @@ class Groma:
             self._view.labels = labels
             self._view.colours = list(colours)
             self._view.settings = merged
+            self._view._settings_path = self._settings_label()
             self._view.mode = mode
             self._view.threshold = threshold
             self._view.parent_ids = parent_ids
@@ -472,6 +474,15 @@ class Groma:
     def _settings_file() -> str:
         config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
         return os.path.join(config, "mapreader", "groma.json")
+
+    @classmethod
+    def _settings_label(cls) -> str:
+        """The settings file path as shown in the settings panel."""
+        path = cls._settings_file()
+        home = os.path.expanduser("~")
+        if path.startswith(home + os.sep):
+            return "~" + path[len(home) :]
+        return path
 
     def _read_settings(self) -> dict:
         try:
