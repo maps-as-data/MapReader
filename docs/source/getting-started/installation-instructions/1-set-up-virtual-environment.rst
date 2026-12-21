@@ -3,7 +3,7 @@ Step 1: Set up a virtual Python environment
 
 .. todo:: Add comments about how to get to conda in Windows
 
-The most recent version of MapReader supports Python versions 3.9-3.12.
+The most recent version of MapReader supports Python versions 3.10-3.12.
 
 Method 1: Using conda (recommended)
 ------------------------------------
@@ -40,7 +40,7 @@ For example, if you would like to use venv, open your terminal and use the follo
 
       python3 --version
 
-   If this returns a version below 3.9, you will need download an updated Python version.
+   If this returns a version below 3.10, you will need download an updated Python version.
    You can do this by downloading from `here <https://www.python.org/downloads/>`__ (make sure you download the right one for your operating system).
 
    You should then run the above command again to check your Python version has updated.
