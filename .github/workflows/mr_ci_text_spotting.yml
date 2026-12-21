@@ -1,5 +1,5 @@
 ---
-name: Units Tests - Text Spotting
+name: Text spotting tests
 
 on:
   # Only run on pull requests that change the text spotting code or its tests
