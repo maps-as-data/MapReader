@@ -29,7 +29,7 @@ from .augur import (
     grid_neighbours,
     resnet18_features,
 )
-from .iiif import IIIFImage
+from .iiif import IIIFImage, image_services
 
 # Okabe-Ito palette (distinguishable with the common kinds of colour blindness),
 # ordered so that the first labels contrast best on map paper
@@ -152,6 +152,17 @@ def _write_json(data, path: str) -> None:
     with open(tmp, "w") as f:
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
+
+
+def _is_url(path) -> bool:
+    return isinstance(path, str) and path.startswith(("http://", "https://"))
+
+
+def _safe_id(text: str) -> str:
+    """An ID usable in file names: the last part of e.g. a IIIF service URL."""
+    text = re.sub(r"%2F", "/", text, flags=re.IGNORECASE).split("?")[0].rstrip("/")
+    tail = text.split("/")[-1]
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", tail).strip("_") or "map"
 
 
 class Report(str):
@@ -303,7 +314,9 @@ class Groma:
                     "or let ``Groma.from_folder()`` do all of this for you."
                 )
         missing = [
-            path for path in patch_df[patch_paths_col] if not os.path.exists(str(path))
+            path
+            for path in patch_df[patch_paths_col]
+            if not _is_url(path) and not os.path.exists(str(path))
         ]
         if missing:
             raise FileNotFoundError(
@@ -478,6 +491,125 @@ class Groma:
             patches_dir = f"./patches_{patch_size}"
         maps.patchify_all(patch_size=patch_size, path_save=str(patches_dir))
         parent_df, patch_df = maps.convert_images()
+        return cls(patch_df=patch_df, parent_df=parent_df, labels=labels, **kwargs)
+
+    @classmethod
+    def from_iiif(
+        cls,
+        urls: str | list[str],
+        labels: list,
+        patch_size: int = 100,
+        metadata: str | pathlib.Path | pd.DataFrame | None = None,
+        **kwargs,
+    ) -> Groma:
+        """
+        Opens Groma on maps served by IIIF, without downloading them first: the
+        maps are shown from the server's tiles and cut into patches that are
+        regions of the remote images.
+
+        Parameters
+        ----------
+        urls : str or list of str
+            IIIF Image API service URLs (with or without ``/info.json``), or
+            IIIF Presentation manifests (each of whose images is used).
+        labels : list
+            The labels to annotate with (at most 9).
+        patch_size : int, optional
+            Size of the patches in pixels of the full images, by default 100.
+            Patches at the right and bottom edges are cut short, as by
+            ``MapImages.patchify_all()``.
+        metadata : str, pathlib.Path, pandas.DataFrame or None, optional
+            Metadata for the maps (e.g. ``name``, ``url``, ``published_date``,
+            ``coordinates``): indexed by parent ID, or with an ``iiif_service``
+            column to match on. By default None.
+        **kwargs
+            Other arguments for ``Groma`` (e.g. ``username``, ``task_name``,
+            ``codebook``).
+
+        Returns
+        -------
+        Groma
+            The annotator. Show it by putting it on the last line of a cell.
+
+        Notes
+        -----
+        Patch images are read from the server when needed and cached on disk
+        (see ``IIIFImage``); requests are throttled. The ``image_path`` of each
+        patch is its IIIF region URL.
+        """
+        if isinstance(urls, str):
+            urls = [urls]
+        if patch_size < 1:
+            raise ValueError("[ERROR] ``patch_size`` must be at least 1.")
+        services = []
+        for url in urls:
+            for service, label in image_services(url):
+                if service not in [s for s, _ in services]:
+                    services.append((service, label))
+
+        parents, patches, used = [], [], set()
+        for service, label in services:
+            image = IIIFImage(service)
+            parent_id = _safe_id(service)
+            n = 2
+            while parent_id in used:
+                parent_id = f"{_safe_id(service)}_{n}"
+                n += 1
+            used.add(parent_id)
+            parents.append(
+                {
+                    "image_id": parent_id,
+                    "iiif_service": image.id,
+                    "name": label or parent_id,
+                    "width": image.width,
+                    "height": image.height,
+                }
+            )
+            for x in range(0, image.width, patch_size):
+                for y in range(0, image.height, patch_size):
+                    bounds = (
+                        x,
+                        y,
+                        min(x + patch_size, image.width),
+                        min(y + patch_size, image.height),
+                    )
+                    patches.append(
+                        {
+                            "image_id": f"patch-{bounds[0]}-{bounds[1]}-{bounds[2]}-{bounds[3]}-#{parent_id}#.png",
+                            "image_path": image.region_url(
+                                bounds[0],
+                                bounds[1],
+                                bounds[2] - bounds[0],
+                                bounds[3] - bounds[1],
+                            ),
+                            "parent_id": parent_id,
+                            "pixel_bounds": bounds,
+                        }
+                    )
+        parent_df = pd.DataFrame(parents).set_index("image_id")
+        patch_df = pd.DataFrame(patches).set_index("image_id")
+        print(
+            f"[INFO] {len(parent_df)} maps from IIIF, cut into {len(patch_df)} patches "
+            f"of {patch_size} px."
+        )
+
+        if metadata is not None:
+            metadata = cls._load_df(metadata, "metadata")
+            if "iiif_service" in metadata.columns:
+                metadata = metadata.copy()
+                metadata["iiif_service"] = metadata["iiif_service"].map(
+                    lambda u: str(u).removesuffix("/info.json").rstrip("/")
+                )
+                merged = parent_df.reset_index().merge(
+                    metadata, on="iiif_service", how="left", suffixes=("", "_metadata")
+                )
+                parent_df = merged.set_index("image_id")
+            else:
+                parent_df = parent_df.join(metadata, rsuffix="_metadata")
+            if "name_metadata" in parent_df.columns:
+                parent_df["name"] = parent_df["name_metadata"].fillna(parent_df["name"])
+                parent_df = parent_df.drop(columns="name_metadata")
+
         return cls(patch_df=patch_df, parent_df=parent_df, labels=labels, **kwargs)
 
     def __len__(self):
@@ -755,11 +887,25 @@ class Groma:
         os.makedirs(self.annotations_dir, exist_ok=True)
         _write_json(self.codebook, self.codebook_file)
 
+    def _patch_image(self, row: int) -> Image.Image:
+        """Returns a patch at full size, from its file or its IIIF image."""
+        patch = self.patch_df.iloc[row]
+        path = patch[self.patch_paths_col]
+        if _is_url(path):
+            iiif = self._iiif_image(str(patch["parent_id"]))
+            if iiif is None:
+                raise FileNotFoundError(
+                    f"[ERROR] Patch {patch.name} is a IIIF region, but its parent has "
+                    "no ``iiif_service`` that can be read."
+                )
+            x0, y0, x1, y1 = (int(v) for v in patch["pixel_bounds"])
+            return iiif.read(x0, y0, x1 - x0, y1 - y0)
+        return Image.open(path).convert("RGB")
+
     def _thumb(self, row: int, size: int = 64) -> str:
         """Returns a small image of a patch as a data URL."""
         if (row, size) not in self._thumbs:
-            img = Image.open(self.patch_df[self.patch_paths_col].iloc[row])
-            img = img.convert("RGB").resize((size, size))
+            img = self._patch_image(row).resize((size, size))
             self._thumbs[(row, size)] = self._to_data_url(img, "JPEG")
         return self._thumbs[(row, size)]
 
@@ -798,13 +944,40 @@ class Groma:
             return np.load(cache)
 
         print(f"[INFO] Computing {features} features for {len(paths)} patches.")
+        images = self._feature_images(paths, size=32 if features == "colour" else 112)
         if features == "colour":
-            array = colour_features(paths)
+            array = colour_features(images)
         else:
-            array = resnet18_features(paths)
+            array = resnet18_features(images)
         os.makedirs(self.annotations_dir, exist_ok=True)
         np.save(cache, array)
         return array
+
+    def _feature_images(self, paths: list, size: int) -> list:
+        """
+        Paths of local patches, and images of IIIF patches read from tiles a
+        parent at a time (at least ``size`` pixels), in the order of ``paths``.
+        """
+        remote = [i for i, path in enumerate(paths) if _is_url(path)]
+        if not remote:
+            return paths
+        images = list(paths)
+        parent_ids = self.patch_df["parent_id"].astype(str).to_numpy()
+        for parent_id in pd.unique(parent_ids[remote]):
+            rows = [i for i in remote if parent_ids[i] == parent_id]
+            iiif = self._iiif_image(parent_id)
+            if iiif is None:
+                raise FileNotFoundError(
+                    f"[ERROR] The patches of {parent_id} are IIIF regions, but it has "
+                    "no ``iiif_service`` that can be read."
+                )
+            bounds = [
+                tuple(int(v) for v in self.patch_df["pixel_bounds"].iloc[i])
+                for i in rows
+            ]
+            for i, img in zip(rows, iiif.patches(bounds, size=size)):
+                images[i] = img
+        return images
 
     def _get_overview(self, parent_id: str) -> tuple[str, list[float]]:
         """Returns a downscaled image of the parent (as a data URL) and its size."""
@@ -1259,7 +1432,7 @@ class Groma:
             return
         row = self._rows[cell]
         patch = self.patch_df.iloc[row]
-        img = Image.open(patch[self.patch_paths_col]).convert("RGB")
+        img = self._patch_image(row)
         scale = 256 / max(img.size)
         resample = Image.NEAREST if scale > 1 else Image.LANCZOS
         img = img.resize(

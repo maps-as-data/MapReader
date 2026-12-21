@@ -70,7 +70,7 @@ def colour_features(
 
 
 def resnet18_features(
-    image_paths: list[str | pathlib.Path],
+    image_paths: list[str | pathlib.Path | Image.Image],
     batch_size: int = 64,
 ) -> np.ndarray:
     """
@@ -79,8 +79,8 @@ def resnet18_features(
 
     Parameters
     ----------
-    image_paths : list of str or pathlib.Path
-        Paths to the patch images.
+    image_paths : list of str, pathlib.Path or PIL.Image.Image
+        Paths to the patch images, or the images themselves.
     batch_size : int, optional
         Number of patches per forward pass, by default 64.
 
@@ -109,7 +109,11 @@ def resnet18_features(
         for start in range(0, len(image_paths), batch_size):
             batch = torch.stack(
                 [
-                    transform(Image.open(path).convert("RGB"))
+                    transform(
+                        (
+                            path if isinstance(path, Image.Image) else Image.open(path)
+                        ).convert("RGB")
+                    )
                     for path in image_paths[start : start + batch_size]
                 ]
             )

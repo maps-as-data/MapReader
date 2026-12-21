@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import math
 import os
 import pathlib
@@ -55,7 +56,7 @@ class IIIFImage:
     url : str
         The image service URL, with or without ``/info.json``.
     cache_dir : str or pathlib.Path or None, optional
-        Folder for cached tiles. If None, ``$XDG_CACHE_HOME/mapreader/iiif``
+        Folder for cached tiles and image descriptions (``info.json``). If None, ``$XDG_CACHE_HOME/mapreader/iiif``
         (by default ``~/.cache/mapreader/iiif``) is used.
     max_concurrent : int, optional
         Most requests to the server at a time, by default 4.
@@ -101,7 +102,15 @@ class IIIFImage:
         url = url.rstrip("/")
         if url.endswith("/info.json"):
             url = url[: -len("/info.json")]
-        info = self._get_json(f"{url}/info.json")
+        info_path = (
+            self.cache_dir / "info" / (hashlib.sha1(url.encode()).hexdigest() + ".json")
+        )
+        try:
+            info = json.loads(info_path.read_text())
+        except (OSError, ValueError):
+            info = self._get_json(f"{url}/info.json")
+            info_path.parent.mkdir(parents=True, exist_ok=True)
+            info_path.write_text(json.dumps(info))
         self._read_info(info, url)
 
     def _read_info(self, info: dict, url: str) -> None:
@@ -359,7 +368,7 @@ class IIIFImage:
         size : int, optional
             Least size in pixels of the patches returned (their shorter side),
             by default 32. The image is read at the largest scale factor that
-            keeps patches at least this big.
+            keeps a typical (median) patch at least this big.
         band : int, optional
             Height in pixels (at the reduced scale) of the strips the image is
             read in, which bounds the memory used. By default 2048.
@@ -371,8 +380,10 @@ class IIIFImage:
         """
         if not bounds:
             return []
-        smallest = min(min(x1 - x0, y1 - y0) for x0, y0, x1, y1 in bounds)
-        fitting = [s for s in self.scale_factors if smallest / s >= size]
+        # the typical patch, so that thin patches at the edges don't force full size
+        sides = sorted(min(x1 - x0, y1 - y0) for x0, y0, x1, y1 in bounds)
+        typical = sides[len(sides) // 2]
+        fitting = [s for s in self.scale_factors if typical / s >= size]
         scale = max(fitting) if fitting else 1
 
         order = sorted(range(len(bounds)), key=lambda i: bounds[i][1])
@@ -424,3 +435,103 @@ class IIIFImage:
         x0, y0, x1, y1 = bounds
         pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.read(x0, y0, x1 - x0, y1 - y0).save(path)
+
+
+IMAGE_SERVICE_TYPES = {"ImageService1", "ImageService2", "ImageService3", "iiif:Image"}
+
+
+def _is_image_service(obj: dict) -> bool:
+    kind = obj.get("type") or obj.get("@type")
+    if kind in IMAGE_SERVICE_TYPES:
+        return True
+    return "iiif.io/api/image" in str(obj.get("@context", ""))
+
+
+def _label(value) -> str:
+    """A plain string from a IIIF label (a string, or a language map in version 3)."""
+    if isinstance(value, dict):
+        for texts in value.values():
+            if texts:
+                return str(texts[0] if isinstance(texts, list) else texts)
+        return ""
+    if isinstance(value, list):
+        return _label(value[0]) if value else ""
+    return "" if value is None else str(value)
+
+
+def image_services(
+    url: str,
+    session: requests.Session | None = None,
+    timeout: float = 60,
+) -> list[tuple[str, str]]:
+    """
+    Finds the IIIF image services behind a URL: an image service itself, a
+    IIIF Presentation manifest (version 2 or 3), or any other IIIF JSON that
+    refers to image services (e.g. an Allmaps annotation page).
+
+    Parameters
+    ----------
+    url : str
+        The URL.
+    session : requests.Session or None, optional
+        Session to make the request with. If None, a new one is made.
+    timeout : float, optional
+        Timeout in seconds, by default 60.
+
+    Returns
+    -------
+    list of tuple
+        ``(service URL, label)`` for each image, in the order found, without
+        duplicates. The label is the canvas label, if there is one.
+    """
+    session = session if session is not None else requests.Session()
+    headers = {"User-Agent": USER_AGENT}
+    response = session.get(url, timeout=timeout, headers=headers)
+    try:
+        data = response.json() if response.status_code < 400 else None
+    except ValueError:
+        data = None
+    if data is None and not url.rstrip("/").endswith("info.json"):
+        # perhaps an image service whose base URL does not redirect to info.json
+        response = session.get(
+            url.rstrip("/") + "/info.json", timeout=timeout, headers=headers
+        )
+        try:
+            data = response.json() if response.status_code < 400 else None
+        except ValueError:
+            data = None
+    if not isinstance(data, dict):
+        raise ValueError(f"[ERROR] {url} is not a IIIF image service or manifest.")
+
+    if "width" in data and "height" in data and _is_image_service(data):
+        service = str(data.get("id") or data.get("@id") or url)
+        return [
+            (service.removesuffix("/info.json").rstrip("/"), _label(data.get("label")))
+        ]
+
+    found: dict[str, str] = {}
+
+    def walk(obj, label: str) -> None:
+        if isinstance(obj, list):
+            for item in obj:
+                walk(item, label)
+            return
+        if not isinstance(obj, dict):
+            return
+        kind = obj.get("type") or obj.get("@type")
+        if kind in ("Canvas", "sc:Canvas") and "label" in obj:
+            label = _label(obj["label"])
+        service = obj.get("id") or obj.get("@id")
+        typed = kind in IMAGE_SERVICE_TYPES
+        described = _is_image_service(obj) and "profile" in obj
+        if service and (typed or described):
+            found.setdefault(str(service).removesuffix("/info.json").rstrip("/"), label)
+            return
+        for key, value in obj.items():
+            if key not in ("@context", "label", "metadata", "summary", "description"):
+                walk(value, label)
+
+    walk(data, "")
+    if not found:
+        raise ValueError(f"[ERROR] No IIIF image services found in {url}.")
+    return list(found.items())

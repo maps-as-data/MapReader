@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from mapreader.annotate.augur import colour_features
-from mapreader.annotate.iiif import IIIFImage
+from mapreader.annotate.iiif import IIIFImage, image_services
 
 BASE = "https://iiif.example.org/image/map1"
 
@@ -198,10 +198,10 @@ def test_tiles_are_cached(iiif, server, tmp_path):
     made = len(server.urls)
     iiif.read(0, 0, 500, 350, scale=2)
     assert len(server.urls) == made
-    # and survive a new IIIFImage with the same cache
+    # and survive a new IIIFImage with the same cache, info.json included
     again = IIIFImage(BASE, cache_dir=tmp_path / "cache", session=server)
     again.read(scale=2)
-    assert len(server.urls) == made + 1  # only info.json
+    assert len(server.urls) == made
 
 
 def test_throttle_limits_concurrency(source, tmp_path):
@@ -252,6 +252,119 @@ def test_patches(iiif, server, source):
         assert diff(patch, expected) < 4
     # from tiles, not one request per patch
     assert len(server.urls) - 1 < len(bounds)
+
+
+def test_patches_scale_ignores_edge_slivers(iiif):
+    # a thin patch at the right edge must not force reading at full size
+    bounds = [(0, 0, 100, 100), (100, 0, 200, 100), (990, 0, 1000, 100)]
+    patches = iiif.patches(bounds, size=32)
+    assert patches[0].size == (50, 50)
+    assert patches[2].size == (5, 50)
+
+
+class Documents:
+    """A session serving fixed JSON documents, and the fake image server."""
+
+    def __init__(self, server, documents):
+        self.server = server
+        self.documents = documents
+
+    def get(self, url, timeout=None, headers=None):
+        if url in self.documents:
+            return Response(200, json.dumps(self.documents[url]).encode())
+        if url.startswith(BASE) or url.startswith(OTHER):
+            return self.server.get(url, timeout=timeout, headers=headers)
+        return Response(404)
+
+
+OTHER = "https://iiif.example.org/image/map2"
+
+
+def test_image_services(server):
+    session = Documents(server, {})
+    # an image service, with or without info.json (the fake base URL answers 400)
+    assert image_services(f"{BASE}/info.json", session=session) == [(BASE, "")]
+    assert image_services(BASE, session=session) == [(BASE, "")]
+
+    manifest_2 = {
+        "@context": "http://iiif.io/api/presentation/2/context.json",
+        "@type": "sc:Manifest",
+        "label": "Atlas",
+        "sequences": [
+            {
+                "canvases": [
+                    {
+                        "@type": "sc:Canvas",
+                        "label": f"Sheet {n}",
+                        "images": [
+                            {
+                                "resource": {
+                                    "@type": "dctypes:Image",
+                                    "service": {
+                                        "@context": "http://iiif.io/api/image/2/context.json",
+                                        "@id": service,
+                                        "profile": "http://iiif.io/api/image/2/level2.json",
+                                    },
+                                }
+                            }
+                        ],
+                    }
+                    for n, service in [(1, BASE), (2, OTHER), (3, BASE)]
+                ]
+            }
+        ],
+    }
+    manifest_3 = {
+        "@context": "http://iiif.io/api/presentation/3/context.json",
+        "type": "Manifest",
+        "items": [
+            {
+                "type": "Canvas",
+                "label": {"en": ["Sheet 1"]},
+                "items": [
+                    {
+                        "type": "AnnotationPage",
+                        "items": [
+                            {
+                                "type": "Annotation",
+                                "body": {
+                                    "type": "Image",
+                                    "service": [
+                                        {"id": f"{BASE}/", "type": "ImageService3"}
+                                    ],
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    allmaps = {
+        "type": "AnnotationPage",
+        "items": [
+            {
+                "type": "Annotation",
+                "target": {
+                    "type": "SpecificResource",
+                    "source": {"id": OTHER, "type": "ImageService2"},
+                },
+            }
+        ],
+    }
+    session = Documents(
+        server,
+        {"https://m/2": manifest_2, "https://m/3": manifest_3, "https://a": allmaps},
+    )
+    # in order, without duplicates, with canvas labels
+    assert image_services("https://m/2", session=session) == [
+        (BASE, "Sheet 1"),
+        (OTHER, "Sheet 2"),
+    ]
+    assert image_services("https://m/3", session=session) == [(BASE, "Sheet 1")]
+    assert image_services("https://a", session=session) == [(OTHER, "")]
+    with pytest.raises(ValueError, match="not a IIIF"):
+        image_services("https://nothing", session=session)
 
 
 def test_colour_features_from_images(iiif):

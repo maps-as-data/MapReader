@@ -353,6 +353,109 @@ def test_iiif_parent_unreachable(map_dfs, monkeypatch, capsys):
     assert groma._view._parent_size == [60, 40]
 
 
+@pytest.fixture
+def iiif_server(tmp_path, monkeypatch):
+    """Groma's IIIF reading pointed at a fake server for a 1000 x 700 map."""
+    from test_iiif import FakeServer, make_source
+
+    import mapreader.annotate.groma as groma_module
+    from mapreader.annotate import iiif as iiif_module
+
+    server = FakeServer(make_source())
+    monkeypatch.setattr(
+        groma_module,
+        "IIIFImage",
+        lambda url: iiif_module.IIIFImage(
+            url, cache_dir=tmp_path / "cache", session=server, min_interval=0
+        ),
+    )
+    monkeypatch.setattr(
+        groma_module,
+        "image_services",
+        lambda url: iiif_module.image_services(url, session=server),
+    )
+    return server
+
+
+def test_from_iiif(iiif_server, tmp_path):
+    from test_iiif import BASE, make_source
+
+    groma = Groma.from_iiif(
+        f"{BASE}/info.json",
+        labels=["red", "blue"],
+        patch_size=300,
+        annotations_dir=f"{tmp_path}/annotations",
+        metadata=pd.DataFrame(
+            {
+                "iiif_service": [f"{BASE}/info.json"],
+                "name": ["Test sheet"],
+                "published_date": [1900],
+            }
+        ),
+    )
+    # 4 x 3 patches, cut short at the right and bottom edges
+    assert len(groma.patch_df) == 12
+    assert groma.parent_df.index.tolist() == ["map1"]
+    assert groma.parent_df.loc["map1", "iiif_service"] == BASE
+    assert groma.parent_df.loc["map1", "name"] == "Test sheet"
+    assert groma.parent_df.loc["map1", "published_date"] == 1900
+    last = groma.patch_df.iloc[-1]
+    assert last.name == "patch-900-600-1000-700-#map1#.png"
+    assert tuple(last["pixel_bounds"]) == (900, 600, 1000, 700)
+    assert last["image_path"] == f"{BASE}/900,600,100,100/full/0/default.jpg"
+
+    # the map is shown from tiles; features came from tiles too, not per patch
+    assert groma._view._tiles["id"] == BASE
+    assert groma._view._parent_size == [1000, 700]
+    assert groma.augur.features.shape[0] == 12
+    tiles = [u for u in iiif_server.urls if not u.endswith("info.json")]
+    assert "/900,600,100,100/" not in " ".join(tiles)
+
+    # the focused patch is read at full size from the server
+    groma._set_focus(0)
+    assert groma._view._focus_image.startswith("data:image/png")
+    expected = make_source().crop((0, 0, 300, 300))
+    assert groma._patch_image(int(groma._rows[0])).size == expected.size
+
+    # labels are saved with the region URLs as image paths
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0], "label": 0}, [])
+    saved = pd.read_csv(groma.annotations_file, index_col=0)
+    assert saved["image_path"].iloc[0].startswith(BASE)
+
+    # and a resumed session needs no image descriptions again
+    before = len(iiif_server.urls)
+    Groma(
+        patch_df=groma.patch_df,
+        parent_df=groma.parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+    )
+    assert not any(u.endswith("info.json") for u in iiif_server.urls[before:])
+
+
+def test_from_iiif_names_maps_uniquely(iiif_server, tmp_path, monkeypatch):
+    from test_iiif import BASE
+
+    import mapreader.annotate.groma as groma_module
+
+    # two services ending in the same name
+    monkeypatch.setattr(
+        groma_module,
+        "image_services",
+        lambda url: [(BASE, "a"), ("https://other.example.org/iiif/map1", "b")],
+    )
+    real = groma_module.IIIFImage
+    monkeypatch.setattr(groma_module, "IIIFImage", lambda url: real(BASE))
+    groma = Groma.from_iiif(
+        "https://m",
+        labels=["red", "blue"],
+        patch_size=500,
+        annotations_dir=f"{tmp_path}/annotations",
+    )
+    assert groma.parent_df.index.tolist() == ["map1", "map1_2"]
+    assert groma.parent_df["name"].tolist() == ["a", "b"]
+
+
 def test_blind_mode(map_dfs):
     parent_df, patch_df, tmp_path = map_dfs
     groma = Groma(
