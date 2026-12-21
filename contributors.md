@@ -6,7 +6,7 @@ This document provides details about the project members and contributors workin
 
 | Name | Affiliation | Community Role | Start date | Previous roles |
 |---|---|---|---|---|
-| Katherine McDonough<br>([@kmcdono2](https://github.com/kmcdono2)) | The Alan Turing Institute & Lancaster University| Project Lead | 2019 - Present | - |
+| Katherine McDonough<br>([@kmcdono2](https://github.com/kmcdono2)) | Carnegie Mellon University | Project Lead | 2019 - Present | Project Lead (The Alan Turing Institute & Lancaster University) |
 | Daniel Wilson<br>([@dcsw2](https://github.com/dcsw2)) | The Alan Turing Institute | Historian/Researcher | 2019 - Present | - |
 | Kalle Westerling<br>([@kallewesterling](https://github.com/kallewesterling)) | The Alan Turing Institute | Research Application Manager | 2022 - Present | Research Software Engineer (British Library) |
 | Rosie Wood<br>([@rwood-97](https://github.com/rwood-97)) | The Alan Turing Institute | Research Data Scientist | 2023 - Present | - |
