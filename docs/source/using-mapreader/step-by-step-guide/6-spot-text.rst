@@ -349,7 +349,7 @@ This is done using the ``to_iiif_annotations`` method:
 This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
 Each annotation's ``target`` links back to the source IIIF image service, so the output can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
 
-.. TODO:: Link to Allmaps example here.
+To put the annotations on a web map, on top of a modern basemap, see :doc:`/using-mapreader/viewing-iiif-annotations-leaflet`.
 
 
 Loading
