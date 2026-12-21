@@ -31,7 +31,7 @@ Requests.
 You can reach the lead investigators of the project through their preferred way
 of communication: You can mention Katie McDonough `@kmcdono2 <https://github.com/kmcdono2>`_
 on a Github issue. You can also contact Katie by emailing
-`kmcdonough@lancaster.ac.uk <mailto:kmcdonough@lancaster.ac.uk>`_.
+`kmcdonou@andrew.cmu.edu <mailto:kmcdonou@andrew.cmu.edu>`_.
 
 Project management
 -------------------

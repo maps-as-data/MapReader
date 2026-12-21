@@ -1,10 +1,22 @@
 ---
-name: Units Tests - Text Spotting
+name: Text spotting tests
 
 on:
+  # Only run on pull requests that change the text spotting code or its tests
   pull_request:
     branches:
       - main
+    paths:
+      - "mapreader/spot_text/**"
+      - "tests/test_text_spotting/**"
+      - "text-requirements.txt"
+      - "setup.py"
+      - ".github/workflows/mr_ci_text_spotting.yml"
+  # Run on every push to main, to catch changes elsewhere that break text spotting
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 # Cancel existing tests on the same PR if a new commit is added to a pull request
 concurrency:
@@ -28,6 +40,15 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
+      # Estimate the energy used by each part of the CI run (see #571)
+      - name: Start energy measurement
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: start-measurement
+          # Don't send measurements to the Green Coding API
+          send-data: false
+        continue-on-error: true
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -69,6 +90,13 @@ jobs:
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/MapTextPipeline.git'
           python -m pip install --no-cache-dir --no-build-isolation 'git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter' # install the wordspotter package
 
+      - name: Measure energy (install dependencies)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "install dependencies"
+        continue-on-error: true
+
       - name: Clone DPText-DETR
         run: |
           git clone https://github.com/maps-as-data/DPText-DETR.git
@@ -83,13 +111,36 @@ jobs:
 
       - name: Hugging Face CLI
         run: |
-          pip install -U "huggingface-hub[cli]>=0.34.0,<1.0.0"
+          # Keep the huggingface-hub that ".[dev]" resolved: transformers 5 needs >=2.4, so don't upgrade or downgrade it here
+          python -m pip install "huggingface-hub>=0.34.0"
           hf download rwood-97/DPText_DETR_ArT_R_50_poly art_final.pth --local-dir .
           hf download rwood-97/DeepSolo_ic15_res50 ic15_res50_finetune_synth-tt-mlt-13-15-textocr.pth --local-dir .
           hf download rwood-97/MapTextPipeline_rumsey rumsey-finetune.pth --local-dir .
           hf download rwood-97/WordSpotter_finetune_v2 config_96voc.yaml --local-dir wordspotter_finetune_v2
           hf download rwood-97/WordSpotter_finetune_v2 model.pth --local-dir wordspotter_finetune_v2/finetune_v2
 
+      - name: Measure energy (download models)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "clone repos and download models"
+        continue-on-error: true
+
       - name: Test with pytest
         run: |
-          python -m pytest ./tests
+          python -m pytest ./tests/test_text_spotting/ --durations=15
+
+      - name: Measure energy (tests)
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: get-measurement
+          label: "pytest"
+        if: always()
+        continue-on-error: true
+
+      - name: Show energy results
+        uses: green-coding-solutions/eco-ci-energy-estimation@v7
+        with:
+          task: display-results
+        if: always()
+        continue-on-error: true
