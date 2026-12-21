@@ -456,6 +456,68 @@ def test_from_iiif_names_maps_uniquely(iiif_server, tmp_path, monkeypatch):
     assert groma.parent_df["name"].tolist() == ["a", "b"]
 
 
+def test_export_iiif_patches(iiif_server, tmp_path):
+    from test_iiif import BASE, make_source
+
+    from mapreader.classify.load_annotations import AnnotationsLoader
+
+    groma = Groma.from_iiif(
+        BASE,
+        labels=["red", "blue"],
+        patch_size=300,
+        annotations_dir=f"{tmp_path}/annotations",
+        retrain_every=None,
+    )
+    full = "patch-300-0-600-300-#map1#.png"
+    edge = "patch-900-600-1000-700-#map1#.png"
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, [full]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, [edge]), "label": 1}, []
+    )
+    # one accepted suggestion, exported with its source
+    others = [x for x in groma.patch_df.index if x not in (full, edge)]
+    groma.augur.probs = np.tile([0.99, 0.01], (len(groma.patch_df), 1))
+    groma._accept_rows(np.array([groma.patch_df.index.get_loc(others[0])]))
+
+    path = groma.export()
+    assert path == f"{tmp_path}/annotations/task_#{groma.username}#_export.csv"
+    exported = pd.read_csv(path, index_col=0)
+    assert len(exported) == 3
+    patches_dir = tmp_path / "annotations" / f"task_#{groma.username}#_patches"
+    assert exported.loc[full, "image_path"] == str((patches_dir / full).resolve())
+    assert (
+        exported.loc[full, "iiif_region"] == f"{BASE}/300,0,300,300/full/0/default.jpg"
+    )
+
+    source = make_source()
+    saved = Image.open(patches_dir / full).convert("RGB")
+    assert np.array_equal(
+        np.asarray(saved), np.asarray(source.crop((300, 0, 600, 300)))
+    )
+    # an edge patch is padded to the full patch size, anchored top left
+    padded = np.asarray(Image.open(patches_dir / edge).convert("RGB"))
+    assert padded.shape == (300, 300, 3)
+    assert np.array_equal(
+        padded[:100, :100], np.asarray(source.crop((900, 600, 1000, 700)))
+    )
+    assert padded[100:, :].max() == 0 and padded[:, 100:].max() == 0
+
+    # ready for training: hand labels by default, accepted ones on request
+    annots = AnnotationsLoader()
+    annots.load(path)
+    assert sorted(annots.annotations.index) == sorted([full, edge])
+    annots = AnnotationsLoader()
+    annots.load(path, include_accepted=True)
+    assert len(annots.annotations) == 3
+
+    # an export can be resumed without reading the patches again
+    before = len(iiif_server.urls)
+    groma.export()
+    assert len(iiif_server.urls) == before
+
+
 def test_blind_mode(map_dfs):
     parent_df, patch_df, tmp_path = map_dfs
     groma = Groma(

@@ -1882,6 +1882,110 @@ class Groma:
             cols += NOTE_COLS
         return labelled[cols]
 
+    def export(
+        self,
+        patches_dir: str | pathlib.Path | None = None,
+        annotations_file: str | pathlib.Path | None = None,
+        overwrite: bool = False,
+    ) -> str:
+        """
+        Saves the labelled patches that are IIIF regions as image files and
+        writes an annotations file pointing at them, ready for
+        ``AnnotationsLoader``. Patches that are already files keep their paths.
+
+        Parameters
+        ----------
+        patches_dir : str, pathlib.Path or None, optional
+            Folder for the patch images. If None, a folder next to the
+            annotations file (``<task>_#<username>#_patches``). By default None.
+        annotations_file : str, pathlib.Path or None, optional
+            The annotations file to write. If None,
+            ``<task>_#<username>#_export.csv`` in ``annotations_dir``. By
+            default None.
+        overwrite : bool, optional
+            Whether to save patch images again that were already exported, by
+            default False (so an interrupted export can be resumed).
+
+        Returns
+        -------
+        str
+            The path of the annotations file.
+
+        Notes
+        -----
+        Patches are saved at full size as PNG, named by their image ID.
+        Patches at the right and bottom edges of a map are padded to the full
+        patch size (anchored top left), as ``MapImages.patchify_all()`` does.
+        Accepted suggestions are exported too, with their ``source``;
+        ``AnnotationsLoader.load()`` leaves them out unless
+        ``include_accepted=True``. The IIIF region of each exported patch is
+        kept in the ``iiif_region`` column.
+        """
+        base = self.annotations_file[: -len(".csv")]
+        patches_dir = pathlib.Path(patches_dir or base + "_patches")
+        annotations_file = str(annotations_file or base + "_export.csv")
+
+        data = self.get_labelled_data()
+        remote = [
+            i for i, path in enumerate(data[self.patch_paths_col]) if _is_url(path)
+        ]
+        data["iiif_region"] = None
+        if remote:
+            patches_dir.mkdir(parents=True, exist_ok=True)
+            print(f"[INFO] Saving {len(remote)} patches from IIIF to {patches_dir}.")
+        sizes = {}
+        for n, i in enumerate(remote, 1):
+            image_id = data.index[i]
+            parent_id = str(data["parent_id"].iloc[i])
+            if parent_id not in sizes:
+                sizes[parent_id] = self._patch_size(parent_id)
+            path = patches_dir / image_id
+            if overwrite or not path.exists():
+                iiif = self._iiif_image(parent_id)
+                if iiif is None:
+                    raise FileNotFoundError(
+                        f"[ERROR] Patch {image_id} is a IIIF region, but its parent "
+                        "has no ``iiif_service`` that can be read."
+                    )
+                x0, y0, x1, y1 = (int(v) for v in data["pixel_bounds"].iloc[i])
+                img = iiif.read(x0, y0, x1 - x0, y1 - y0)
+                width, height = sizes[parent_id]
+                if img.size != (width, height) and (
+                    x1 == iiif.width or y1 == iiif.height
+                ):
+                    # pad with black, anchored top left, without scaling
+                    canvas = Image.new(
+                        "RGB", (max(width, img.width), max(height, img.height))
+                    )
+                    canvas.paste(img, (0, 0))
+                    img = canvas
+                tmp = path.with_name(path.name + ".tmp")
+                img.save(tmp, format="PNG")
+                tmp.replace(path)
+            data.iloc[i, data.columns.get_loc("iiif_region")] = data[
+                self.patch_paths_col
+            ].iloc[i]
+            data.iloc[i, data.columns.get_loc(self.patch_paths_col)] = str(
+                path.resolve()
+            )
+            if n % 500 == 0:
+                print(f"[INFO] {n} of {len(remote)} saved.")
+
+        os.makedirs(os.path.dirname(os.path.abspath(annotations_file)), exist_ok=True)
+        data.to_csv(annotations_file)
+        print(f"[INFO] Wrote {len(data)} annotations to {annotations_file}.")
+        return annotations_file
+
+    def _patch_size(self, parent_id: str) -> tuple[int, int]:
+        """The usual (largest) patch width and height of a parent."""
+        bounds = self.patch_df.loc[
+            self.patch_df["parent_id"].astype(str) == parent_id, "pixel_bounds"
+        ]
+        return (
+            max(int(b[2]) - int(b[0]) for b in bounds),
+            max(int(b[3]) - int(b[1]) for b in bounds),
+        )
+
     def _annotators(self, include_accepted: bool = False) -> pd.DataFrame:
         """
         Returns everyone's labels for this task (one column per annotator), read

@@ -8,6 +8,7 @@ import os
 import pathlib
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -17,6 +18,7 @@ from mapreader._version import get_versions
 
 USER_AGENT = f"MapReader/{get_versions()['version']} (+https://github.com/maps-as-data/MapReader)"
 DEFAULT_TILE = 512
+DECODED_PIECES = 16  # about 12 MB of 512 px tiles
 
 
 class _Throttle:
@@ -98,6 +100,9 @@ class IIIFImage:
         self.session = session if session is not None else requests.Session()
         self._throttle = _Throttle(max_concurrent, min_interval)
         self.requests_made = 0
+        # the last few decoded pieces, as neighbouring patches share them
+        self._decoded: OrderedDict[str, Image.Image] = OrderedDict()
+        self._decoded_lock = threading.Lock()
 
         url = url.rstrip("/")
         if url.endswith("/info.json"):
@@ -230,6 +235,10 @@ class IIIFImage:
         """Fetches one piece of the image (from the cache if there)."""
         size = (math.ceil(width / scale), math.ceil(height / scale))
         url = self.region_url(x, y, width, height, None if scale == 1 else size)
+        with self._decoded_lock:
+            if url in self._decoded:
+                self._decoded.move_to_end(url)
+                return self._decoded[url]
         path = self.cache_dir / (hashlib.sha1(url.encode()).hexdigest() + ".img")
         if path.exists():
             content = path.read_bytes()
@@ -242,6 +251,10 @@ class IIIFImage:
         img = Image.open(io.BytesIO(content)).convert("RGB")
         if img.size != size:
             img = img.resize(size, Image.LANCZOS)
+        with self._decoded_lock:
+            self._decoded[url] = img
+            while len(self._decoded) > DECODED_PIECES:
+                self._decoded.popitem(last=False)
         return img
 
     # reading
@@ -306,15 +319,19 @@ class IIIFImage:
             return cell, self._piece(px, py, pw, ph, scale)
 
         cells = [(c, r) for r in rows for c in cols]
-        with ThreadPoolExecutor(self.max_concurrent) as pool:
-            for (col, row), piece in pool.map(fetch, cells):
-                canvas.paste(
-                    piece,
-                    (
-                        (col - cols[0]) * self._piece_width,
-                        (row - rows[0]) * self._piece_height,
-                    ),
-                )
+        if len(cells) == 1:
+            pieces = [fetch(cells[0])]
+        else:
+            with ThreadPoolExecutor(min(self.max_concurrent, len(cells))) as pool:
+                pieces = list(pool.map(fetch, cells))
+        for (col, row), piece in pieces:
+            canvas.paste(
+                piece,
+                (
+                    (col - cols[0]) * self._piece_width,
+                    (row - rows[0]) * self._piece_height,
+                ),
+            )
 
         left, top = round((x - origin_x) / scale), round((y - origin_y) / scale)
         right = min(canvas.width, left + max(1, round(width / scale)))
