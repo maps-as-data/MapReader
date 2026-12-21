@@ -245,6 +245,7 @@ function render({ model, el }) {
       ctx.imageSmoothingEnabled = view.scale < 2;
       ctx.drawImage(image, view.x, view.y, pw * view.scale, ph * view.scale);
     }
+    drawTiles(width, height, dpr);
 
     const colours = get("colours");
     const labels = get("_cell_labels");
@@ -368,6 +369,109 @@ function render({ model, el }) {
       ctx.strokeRect(drag.x0, drag.y0, drag.x - drag.x0, drag.y - drag.y0);
       ctx.setLineDash([]);
     }
+  }
+
+  // ---- IIIF tiles -----------------------------------------------------
+  // With a IIIF source the overview is only the first layer: tiles at the detail
+  // the zoom needs are drawn over it, coarser ones standing in while finer ones load.
+  const TILE_CACHE = 160; // decoded tiles kept, about 1 MB each
+  const TILE_CONCURRENT = 4; // as IIIFImage in Python: at most 4 requests at a time
+  const TILE_INTERVAL = 100; // and at least 0.1 s between the start of two
+  const tiles = new Map(); // url -> { img, ok, failed }, least recently used first
+  let tileQueue = [];
+  let tileInFlight = 0;
+  let tileLast = 0;
+  let tileTimer = 0;
+
+  function tileUrl(t, x, y, w, h, s) {
+    // the same URLs as IIIFImage in Python, so server caches are shared
+    let size;
+    if (s === 1) size = t.version === 3 ? "max" : "full";
+    else if (t.version === 3) size = `${Math.ceil(w / s)},${Math.ceil(h / s)}`;
+    else size = `${Math.ceil(w / s)},`;
+    return `${t.id}/${x},${y},${w},${h}/${size}/0/default.jpg`;
+  }
+
+  function pumpTiles() {
+    clearTimeout(tileTimer);
+    tileTimer = 0;
+    while (tileInFlight < TILE_CONCURRENT && tileQueue.length) {
+      const wait = tileLast + TILE_INTERVAL - performance.now();
+      if (wait > 0) {
+        tileTimer = setTimeout(pumpTiles, wait);
+        return;
+      }
+      const url = tileQueue.shift();
+      if (tiles.has(url)) continue;
+      const entry = { img: new Image(), ok: false, failed: false };
+      tiles.set(url, entry);
+      tileInFlight++;
+      tileLast = performance.now();
+      entry.img.onload = () => { entry.ok = true; tileInFlight--; pumpTiles(); redraw(); };
+      entry.img.onerror = () => { entry.failed = true; tileInFlight--; pumpTiles(); };
+      entry.img.src = url;
+    }
+    // forget the least recently used tiles that are done loading
+    for (const [url, entry] of tiles) {
+      if (tiles.size <= TILE_CACHE) break;
+      if (entry.ok || entry.failed) tiles.delete(url);
+    }
+  }
+
+  function drawTiles(width, height, dpr) {
+    const t = get("_tiles");
+    if (!t || !t.id) return;
+    // full-size pixels per overview pixel, and per screen pixel now
+    const overviewFactor = image.naturalWidth ? t.width / image.naturalWidth : Infinity;
+    const want = 1 / (view.scale * dpr);
+    let target = t.scales[0];
+    for (const s of t.scales) if (s <= want) target = s;
+    if (target >= overviewFactor) {
+      tileQueue = [];
+      return;
+    }
+    // the part of the image in view, in full-size pixels
+    const x0 = Math.max(0, -view.x / view.scale);
+    const y0 = Math.max(0, -view.y / view.scale);
+    const x1 = Math.min(t.width, (width - view.x) / view.scale);
+    const y1 = Math.min(t.height, (height - view.y) / view.scale);
+    if (x1 <= x0 || y1 <= y0) return;
+
+    const missing = [];
+    const levels = t.scales.filter((s) => s >= target && s < overviewFactor).sort((a, b) => b - a);
+    for (const s of levels) {
+      // coarse to fine, so finer tiles cover coarser ones
+      const stepX = t.tile_width * s;
+      const stepY = t.tile_height * s;
+      ctx.imageSmoothingEnabled = view.scale * s < 2;
+      for (let row = Math.floor(y0 / stepY); row * stepY < y1; row++) {
+        for (let col = Math.floor(x0 / stepX); col * stepX < x1; col++) {
+          const x = col * stepX;
+          const y = row * stepY;
+          const w = Math.min(stepX, t.width - x);
+          const h_ = Math.min(stepY, t.height - y);
+          const url = tileUrl(t, x, y, w, h_, s);
+          const entry = tiles.get(url);
+          if (entry && entry.ok) {
+            tiles.delete(url);
+            tiles.set(url, entry);
+            // whole screen pixels, so neighbouring tiles leave no seams
+            const sx = Math.floor(view.x + x * view.scale);
+            const sy = Math.floor(view.y + y * view.scale);
+            const ex = Math.ceil(view.x + (x + w) * view.scale);
+            const ey = Math.ceil(view.y + (y + h_) * view.scale);
+            ctx.drawImage(entry.img, sx, sy, ex - sx, ey - sy);
+          } else if (s === target && !entry) {
+            const dx = x + w / 2 - (x0 + x1) / 2;
+            const dy = y + h_ / 2 - (y0 + y1) / 2;
+            missing.push([url, dx * dx + dy * dy]);
+          }
+        }
+      }
+    }
+    // load the middle of the view first; tiles no longer in view are dropped
+    tileQueue = missing.sort((a, b) => a[1] - b[1]).map((m) => m[0]);
+    pumpTiles();
   }
 
   let frame = 0;
@@ -1000,6 +1104,7 @@ function render({ model, el }) {
   const handlers = {
     "msg:custom": onCustom,
     "change:_overview": loadOverview,
+    "change:_tiles": redraw,
     "change:_cells": () => { selection.clear(); redraw(); },
     "change:_cell_labels": redraw,
     "change:_cell_suggestions": redraw,
@@ -1045,6 +1150,8 @@ function render({ model, el }) {
 
   return () => {
     resize.disconnect();
+    clearTimeout(tileTimer);
+    tileQueue = [];
     for (const [event, fn] of Object.entries(handlers)) model.off(event, fn);
   };
 }

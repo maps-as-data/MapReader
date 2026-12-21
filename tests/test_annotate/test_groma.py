@@ -296,6 +296,63 @@ def test_annotations_file_loads_for_training(groma):
     assert len(annots.annotations) == 24
 
 
+def test_iiif_parent(map_dfs, monkeypatch):
+    from test_iiif import BASE, FakeServer
+
+    import mapreader.annotate.groma as groma_module
+    from mapreader.annotate.iiif import IIIFImage
+
+    parent_df, patch_df, tmp_path = map_dfs
+    server = FakeServer(Image.open(parent_df["image_path"].iloc[0]).convert("RGB"))
+    monkeypatch.setattr(
+        groma_module,
+        "IIIFImage",
+        lambda url: IIIFImage(
+            url, cache_dir=tmp_path / "cache", session=server, min_interval=0
+        ),
+    )
+    parent_df["iiif_service"] = [BASE]
+    groma = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df.drop(columns="image_path"),
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+    )
+    assert groma._view._parent_size == [60, 40]
+    assert groma._view._overview.startswith("data:image/jpeg")
+    assert groma._view._tiles == {
+        "id": BASE,
+        "version": 2,
+        "width": 60,
+        "height": 40,
+        "tile_width": 128,
+        "tile_height": 128,
+        "scales": [1, 2, 4, 8],
+    }
+    assert any("/0,0,60,40/" in url for url in server.urls)
+
+
+def test_iiif_parent_unreachable(map_dfs, monkeypatch, capsys):
+    import mapreader.annotate.groma as groma_module
+
+    def fail(url):
+        raise OSError("no network")
+
+    monkeypatch.setattr(groma_module, "IIIFImage", fail)
+    parent_df, patch_df, tmp_path = map_dfs
+    parent_df["iiif_service"] = ["https://iiif.example.org/image/map1"]
+    groma = Groma(
+        patch_df=patch_df,
+        parent_df=parent_df,
+        labels=["red", "blue"],
+        annotations_dir=f"{tmp_path}/annotations",
+    )
+    # falls back to the image on disk, without tiles
+    assert "Could not read the IIIF image" in capsys.readouterr().out
+    assert groma._view._tiles == {}
+    assert groma._view._parent_size == [60, 40]
+
+
 def test_blind_mode(map_dfs):
     parent_df, patch_df, tmp_path = map_dfs
     groma = Groma(

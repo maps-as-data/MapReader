@@ -29,6 +29,7 @@ from .augur import (
     grid_neighbours,
     resnet18_features,
 )
+from .iiif import IIIFImage
 
 # Okabe-Ito palette (distinguishable with the common kinds of colour blindness),
 # ordered so that the first labels contrast best on map paper
@@ -103,6 +104,7 @@ class _GromaView(anywidget.AnyWidget):
     parent_id = traitlets.Unicode("").tag(sync=True)
 
     _overview = traitlets.Unicode("").tag(sync=True)
+    _tiles = traitlets.Dict().tag(sync=True)
     _parent_size = traitlets.List(traitlets.Float(), [0, 0]).tag(sync=True)
     _cells = traitlets.List().tag(sync=True)
     _cell_labels = traitlets.List(traitlets.Int()).tag(sync=True)
@@ -174,7 +176,10 @@ class Groma:
     parent_df : str, pathlib.Path, pandas.DataFrame or None, optional
         Parent DataFrame or a path to a CSV/geojson file of it. Used to show
         the parent images; if None (or a parent image cannot be found), the
-        parent is pieced together from its patches. By default None.
+        parent is pieced together from its patches. A parent with an
+        ``iiif_service`` (the URL of a IIIF Image API service) is read from
+        that server in tiles, sharp at any zoom; its patches' ``pixel_bounds``
+        are then in pixels of the IIIF image. By default None.
     labels : list, optional
         The labels to annotate with (at most 9), by default None.
     codebook : dict, str, pathlib.Path or None, optional
@@ -353,6 +358,7 @@ class Groma:
         self._undo = []
         self._new_labels = 0
         self._overviews = {}
+        self._iiif = {}
         self._rows = np.array([], dtype=int)
         self._thumbs = {}
         self._review_state = None
@@ -810,7 +816,11 @@ class Groma:
         size = (int(bounds[:, 2].max()), int(bounds[:, 3].max()))
 
         img = None
-        if self.parent_df is not None and "image_path" in self.parent_df.columns:
+        iiif = self._iiif_image(parent_id)
+        if iiif is not None:
+            img = iiif.overview(self.overview_size)
+            size = iiif.size
+        elif self.parent_df is not None and "image_path" in self.parent_df.columns:
             parent_index = self.parent_df.index.astype(str)
             if parent_id in parent_index:
                 path = self.parent_df.loc[parent_index == parent_id, "image_path"]
@@ -839,6 +849,39 @@ class Groma:
         self._overviews[parent_id] = (self._to_data_url(img, "JPEG"), list(size))
         return self._overviews[parent_id]
 
+    def _iiif_image(self, parent_id: str) -> IIIFImage | None:
+        """Returns the IIIF image of a parent, if it has an ``iiif_service``."""
+        if parent_id in self._iiif:
+            return self._iiif[parent_id]
+        parent = self._parent_row(parent_id)
+        service = None if parent is None else parent.get("iiif_service")
+        iiif = None
+        if isinstance(service, str) and service.startswith("http"):
+            try:
+                iiif = IIIFImage(service)
+            except Exception as err:
+                print(
+                    f"[WARNING] Could not read the IIIF image of {parent_id} ({err}); "
+                    "showing it without tiles."
+                )
+        self._iiif[parent_id] = iiif
+        return iiif
+
+    def _tile_info(self, parent_id: str) -> dict:
+        """What the view needs to draw a parent's IIIF tiles (empty if none)."""
+        iiif = self._iiif_image(parent_id)
+        if iiif is None:
+            return {}
+        return {
+            "id": iiif.id,
+            "version": iiif.version,
+            "width": iiif.width,
+            "height": iiif.height,
+            "tile_width": iiif._piece_width,
+            "tile_height": iiif._piece_height,
+            "scales": iiif.scale_factors,
+        }
+
     @staticmethod
     def _to_data_url(img: Image.Image, fmt: str = "PNG") -> str:
         buffer = io.BytesIO()
@@ -861,6 +904,7 @@ class Groma:
             self._view.parent_id = parent_id
             self._view._sheet = self._sheet_info(parent_id)
             self._view._overview = overview
+            self._view._tiles = self._tile_info(parent_id)
             self._view._parent_size = size
             self._view._cells = [
                 [float(v) for v in self.patch_df["pixel_bounds"].iloc[row]]
