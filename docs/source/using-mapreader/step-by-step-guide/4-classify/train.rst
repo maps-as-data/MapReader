@@ -668,6 +668,8 @@ e.g. :
 
 This will save your ``ClassifierContainer`` as ``classifier.pkl`` and your model as ``model_classifier.pkl``.
 
+To save your model's predictions (e.g. as CSV or IIIF annotations), see :ref:`Save predictions <save_predictions_train>` below and the :doc:`Output types </using-mapreader/output-types>` page.
+
 Infer (predict)
 ----------------
 
@@ -709,6 +711,8 @@ As with the "test" dataset, to see a sample of your predictions, use:
 .. code-block:: python
 
     my_classifier.show_inference_sample_results(label="railspace", set_name="infer")
+
+.. _save_predictions_train:
 
 Save predictions
 ~~~~~~~~~~~~~~~~~
