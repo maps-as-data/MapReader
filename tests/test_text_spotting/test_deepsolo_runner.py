@@ -465,11 +465,18 @@ def test_deepsolo_to_iiif_annotations(runner_run_all, tmp_path, mock_response):
     assert os.path.exists(f"{tmp_path}/text_annotations.json")
 
     with open(f"{tmp_path}/text_annotations.json") as f:
-        annotations = json.load(f)
-    assert isinstance(annotations, list)
+        page = json.load(f)
+    assert page["type"] == "AnnotationPage"
+    # "supplementing" is defined by the IIIF Presentation 3 context, which must be last
+    assert page["@context"][0] == "http://www.w3.org/ns/anno.jsonld"
+    assert page["@context"][-1] == "http://iiif.io/api/presentation/3/context.json"
+    annotations = page["items"]
     assert len(annotations)
+    ids = [annotation["id"] for annotation in annotations]
+    assert len(set(ids)) == len(ids)
 
     annotation = annotations[0]
+    assert annotation["id"].startswith("urn:uuid:")
     assert annotation["motivation"] == "supplementing"
     assert annotation["body"]["type"] == "TextualBody"
     assert "value" in annotation["body"]
@@ -480,6 +487,21 @@ def test_deepsolo_to_iiif_annotations(runner_run_all, tmp_path, mock_response):
         == "https://example.com/iiif/2/mapreader_text"
     )
     assert annotation["target"]["selector"]["type"] == "SvgSelector"
+
+
+def test_deepsolo_to_iiif_annotations_base_iri(runner_run_all, tmp_path, mock_response):
+    runner = runner_run_all
+    _ = runner.convert_to_parent_pixel_bounds()
+    runner.parent_df["iiif_image_id"] = "https://example.com/iiif/2/mapreader_text"
+    base_iri = "https://example.org/annotations/text_annotations.json"
+    runner.to_iiif_annotations(f"{tmp_path}/text_annotations.json", base_iri=base_iri)
+
+    with open(f"{tmp_path}/text_annotations.json") as f:
+        page = json.load(f)
+    assert page["id"] == base_iri
+    assert [annotation["id"] for annotation in page["items"]] == [
+        f"{base_iri}#annotation-{i}" for i in range(len(page["items"]))
+    ]
 
 
 def test_deepsolo_to_iiif_annotations_no_parent_predictions_error(

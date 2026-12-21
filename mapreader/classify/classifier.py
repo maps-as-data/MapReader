@@ -25,7 +25,12 @@ from torch.utils.data import DataLoader, Sampler
 from torchinfo import summary
 from torchvision import models
 
-from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
+from mapreader.utils.iiif_annotations import (
+    _check_base_iri,
+    annotation_iri,
+    build_web_annotation,
+    save_web_annotations,
+)
 
 from .datasets import PatchDataset
 
@@ -1735,8 +1740,9 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         set_name: str,
         parent_df: pd.DataFrame,
         path_save: str,
+        base_iri: str | None = None,
     ) -> None:
-        """Save the patch classification predictions as a list of W3C Web Annotations linked to the source IIIF Image Service.
+        """Save the patch classification predictions as an annotation page of W3C Web Annotations linked to the source IIIF Image Service.
 
         Parameters
         ----------
@@ -1746,7 +1752,15 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
             Parent dataframe containing the ``iiif_image_id`` column.
         path_save : str
             Path to save the JSON file.
+        base_iri : str | None, optional
+            The URL the JSON file will be published at, if any. It is used as
+            the annotation page's ``id``, and each annotation's ``id`` is
+            ``{base_iri}#annotation-{n}``. If ``None`` (the default), random
+            ``urn:uuid:`` IRIs are used instead.
         """
+        if base_iri is not None:
+            _check_base_iri(base_iri)
+
         if set_name not in self.dataloaders.keys():
             raise ValueError(
                 f"[ERROR] ``set_name`` must be one of {list(self.dataloaders.keys())}."
@@ -1784,10 +1798,11 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
                     iiif_image_id=iiif_image_id,
                     body=body,
                     motivation="classifying",
+                    annotation_id=annotation_iri(base_iri, len(annotations)),
                 )
             )
 
-        save_web_annotations(annotations, path_save)
+        save_web_annotations(annotations, path_save, page_id=base_iri)
 
     def load_dataset(
         self,

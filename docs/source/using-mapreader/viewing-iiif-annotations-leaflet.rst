@@ -13,7 +13,7 @@ You can make one, or find an existing one, using `Allmaps <https://allmaps.org/>
 How it works
 ------------
 
-``to_iiif_annotations`` saves a JSON file containing a list of `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__.
+``to_iiif_annotations`` saves a JSON file containing an annotation page with a list of `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__.
 Each annotation targets the IIIF Image API service of the map it belongs to, with the text polygon given as an SVG ``<polygon>`` in pixel coordinates of the full-size image.
 
 A georeference annotation (see the `IIIF Georeference Extension <https://iiif.io/api/extension/georef/>`__) targets the same IIIF image.
@@ -55,6 +55,9 @@ Then copy the following function into your notebook or script:
         """Convert MapReader's IIIF annotations to GeoJSON using georeference annotations."""
         with open(annotations_path) as f:
             annotations = json.load(f)
+        # MapReader saves an annotation page (older versions saved a plain list)
+        if isinstance(annotations, dict):
+            annotations = annotations["items"]
 
         # The georeference annotation(s) can be a URL or a local file
         if georef.startswith(("http://", "https://")):

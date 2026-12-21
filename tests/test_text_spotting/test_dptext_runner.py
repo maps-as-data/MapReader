@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import pickle
@@ -466,3 +467,24 @@ def test_dptext_load_patch_predictions_errors(runner_run_all, tmp_path):
         ValueError, match="must be a pandas DataFrame or path to a CSV file"
     ):
         runner.load_patch_predictions("fake_file.geojson")
+
+
+def test_dptext_to_iiif_annotations(runner_run_all, tmp_path, mock_response):
+    # DPText-DETR only detects text, so annotations have no TextualBody
+    runner = runner_run_all
+    _ = runner.convert_to_parent_pixel_bounds()
+    runner.parent_df["iiif_image_id"] = "https://example.com/iiif/2/mapreader_text"
+    runner.to_iiif_annotations(f"{tmp_path}/text_annotations.json")
+
+    with open(f"{tmp_path}/text_annotations.json") as f:
+        page = json.load(f)
+    assert page["type"] == "AnnotationPage"
+    annotations = page["items"]
+    assert len(annotations)
+
+    annotation = annotations[0]
+    assert annotation["motivation"] == "highlighting"
+    assert "body" not in annotation
+    assert "score" in annotation
+    assert "patch_id" in annotation
+    assert annotation["target"]["selector"]["type"] == "SvgSelector"

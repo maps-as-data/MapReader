@@ -166,6 +166,9 @@ This is done using the ``to_iiif_annotations`` method, which takes the name of t
 This will save a JSON file containing one annotation per patch, with the patch's pixel bounds (relative to its parent image) as the polygon and the predicted label and confidence score in the annotation body.
 This can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
 
+The annotations are saved in an ``AnnotationPage``, in the same format as for text spotting (see :ref:`iiif_annotation_format`), but with the ``classifying`` motivation.
+If you will publish the file on the web, pass its URL as ``base_iri`` to give the page and each annotation a resolvable ``id``.
+
 .. TODO:: Link to Allmaps example docs here.
 
 
