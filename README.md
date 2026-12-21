@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/MapReader)](https://pypi.org/project/mapreader/)
 [![](https://readthedocs.org/projects/mapreader/badge/?version=latest)](https://mapreader.readthedocs.io/en/latest)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Integration Tests badge](https://github.com/Living-with-machines/MapReader/actions/workflows/mr_ci.yml/badge.svg)
+[![Integration Tests](https://github.com/maps-as-data/MapReader/actions/workflows/mr_pip_ci.yml/badge.svg?branch=main)](https://github.com/maps-as-data/MapReader/actions/workflows/mr_pip_ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.13643609.svg)](https://zenodo.org/records/13643609)
 [![CodeCov](https://codecov.io/gh/maps-as-data/MapReader/graph/badge.svg?token=38GQ3O1GB5)](https://codecov.io/gh/maps-as-data/MapReader)
 [![JOSS Paper](https://joss.theoj.org/papers/10.21105/joss.06434/status.svg)](https://doi.org/10.21105/joss.06434)

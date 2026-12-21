@@ -142,6 +142,86 @@ def test_init_resnet18_hf(inputs):
     assert classifier.dataloaders == {}
 
 
+def test_init_resnet18_hf_repo_id(inputs):
+    annots, dataloaders = inputs
+    classifier = ClassifierContainer(
+        "microsoft/resnet-18",
+        labels_map=annots.labels_map,
+        dataloaders=dataloaders,
+        huggingface=True,
+    )
+    model_type = transformers.models.resnet.ResNetForImageClassification
+    assert isinstance(classifier.model, model_type)
+    assert classifier.model.config.num_labels == len(annots.labels_map)
+    assert classifier.model.config.id2label == annots.labels_map
+    assert classifier.input_size == (224, 224)
+    assert classifier.is_inception is False
+    classifier.model_summary()
+
+
+TINY_HF_MODEL = "hf-internal-testing/tiny-random-ResNetForImageClassification"
+
+
+@pytest.fixture
+def tiny_hf_model_dir(tmp_path):
+    """Save the tiny test model, with an optional dtype and image processor, to a local folder."""
+
+    def _make(dtype=None, processor=None):
+        model = AutoModelForImageClassification.from_pretrained(TINY_HF_MODEL)
+        if dtype is not None:
+            model = model.to(dtype)
+        model.save_pretrained(tmp_path / "model")
+        if processor is None:
+            processor = AutoImageProcessor.from_pretrained(TINY_HF_MODEL)
+        processor.save_pretrained(tmp_path / "model")
+        return str(tmp_path / "model")
+
+    return _make
+
+
+def test_init_hf_half_precision_weights_load_as_float32(tiny_hf_model_dir):
+    model_dir = tiny_hf_model_dir(dtype=torch.float16)
+    classifier = ClassifierContainer(
+        model_dir, labels_map={0: "a", 1: "b"}, huggingface=True
+    )
+    assert all(p.dtype == torch.float32 for p in classifier.model.parameters())
+
+
+def test_init_hf_input_size_uses_crop_size(tiny_hf_model_dir):
+    processor = transformers.DeiTImageProcessor(
+        size={"height": 256, "width": 256},
+        crop_size={"height": 224, "width": 224},
+        do_center_crop=True,
+    )
+    model_dir = tiny_hf_model_dir(processor=processor)
+    classifier = ClassifierContainer(
+        model_dir, labels_map={0: "a", 1: "b"}, huggingface=True
+    )
+    assert classifier.input_size == (224, 224)
+
+
+def test_init_hf_input_size_argument(tiny_hf_model_dir):
+    model_dir = tiny_hf_model_dir()
+    classifier = ClassifierContainer(
+        model_dir,
+        labels_map={0: "a", 1: "b"},
+        input_size=(384, 384),
+        huggingface=True,
+    )
+    assert classifier.input_size == (384, 384)
+
+
+@pytest.mark.parametrize(
+    "labels_map",
+    [{1: "a", 2: "b"}, {0: "a", 1: "a"}],
+    ids=["keys_not_from_zero", "duplicate_labels"],
+)
+def test_init_hf_invalid_labels_map(tiny_hf_model_dir, labels_map):
+    model_dir = tiny_hf_model_dir()
+    with pytest.raises(ValueError, match="labels_map"):
+        ClassifierContainer(model_dir, labels_map=labels_map, huggingface=True)
+
+
 # test loading model using timm
 
 

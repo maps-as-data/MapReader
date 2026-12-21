@@ -45,6 +45,9 @@ Once you have installed the dependencies, you can set up your chosen "runner".
 
 You will need to choose a model configuration and download the corresponding model weights.
 
+.. warning:: Only use config and weights files from sources you trust, such as the repositories linked below.
+    Like other model files, weights files can run code on your computer when they are loaded.
+
 For ``DPTextDETRRunner``, ``DeepSoloRunner`` and ``MapTextRunner``:
 
 - Config files can be found in the ``DPText-DETR``, ``DeepSolo`` and ``MapTextPipeline`` repositories under the ``configs`` directory.
