@@ -129,6 +129,23 @@ cache-keys = [
     { git = { commit = true, tags = true } },
 ]
 
+# CPU-only torch on Linux by default (PyPI's Linux wheels pull ~3 GB of CUDA
+# libraries). macOS and Windows wheels on PyPI are already CPU-only. These are
+# uv settings only: the published metadata keeps plain torch/torchvision.
+# For CUDA, swap torch after syncing and then use `uv run --no-sync`, since
+# `uv sync`/`uv run` restore the locked CPU build; see the contributor guide
+# (add-or-update-code.rst), which also covers rebuilding the text extensions:
+#   uv pip install --torch-backend=auto --reinstall-package torch \
+#       --reinstall-package torchvision torch==2.12.0 torchvision==0.27.0
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
 # The text-spotting packages import torch in setup.py. Give their builds the
 # same torch as the project environment, so `uv sync --group text` works
 # without `--no-build-isolation`.

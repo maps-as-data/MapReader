@@ -34,6 +34,22 @@ To ensure you have all the required dependencies for development, in your develo
 ``uv sync`` creates a ``.venv`` with MapReader and the ``dev`` dependency group, using the versions pinned in ``uv.lock``.
 Add ``--group text`` to include the text spotting dependencies.
 
+On Linux, ``uv sync`` installs the CPU-only build of PyTorch.
+To use a GPU, swap in a CUDA build after syncing (use the torch/torchvision versions from ``uv.lock``):
+
+.. code-block:: bash
+
+    uv pip install --torch-backend=auto --reinstall-package torch --reinstall-package torchvision torch==2.12.0 torchvision==0.27.0
+
+The text spotting packages compile their C++/CUDA extensions against whichever PyTorch is installed when they are built, so ``uv sync --group text`` with CPU PyTorch gives CPU-only extensions.
+After switching to CUDA PyTorch, rebuild them (this needs the CUDA toolkit, i.e. ``nvcc``):
+
+.. code-block:: bash
+
+    FORCE_CUDA=1 uv pip install --no-config --no-build-isolation --no-deps --reinstall -r text-requirements.txt
+
+``uv sync`` and ``uv run`` put the locked CPU PyTorch back, so from then on use ``uv run --no-sync`` (or set ``UV_NO_SYNC=1``).
+
 This will install MapReader in development mode, which means you can make changes to the code and see the effects without having to reinstall the package.
 
 .. note:: If you don't use `uv <https://docs.astral.sh/uv/>`__, create and activate a virtual environment with conda or venv instead (see :doc:`Step 1 of the installation instructions </getting-started/installation-instructions/1-set-up-virtual-environment>`) and use ``pip install -e ".[dev]"``.

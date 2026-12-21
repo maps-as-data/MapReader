@@ -68,8 +68,7 @@ jobs:
         uses: astral-sh/setup-uv@v10
         with:
           python-version: "3.11"
-          # the CUDA torch wheels are large and disk is tight on this runner
-          enable-cache: false
+          enable-cache: true
 
       # The text group builds detectron2 and the other text-spotting packages
       # from git; pyproject.toml gives their builds the locked torch version.
