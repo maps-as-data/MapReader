@@ -19,38 +19,13 @@ For this, you will need:
 * A `geojson <https://geojson.org/>`__ file containing metadata for each map sheet you would like to query/download.
 * The URL of the XYZ tile layer which you would like to access.
 
-At a minimum, for each map sheet, your geojson file should contain information on:
+At a minimum, for each map sheet, your geojson file should contain:
 
-- the name and URL of an individual sheet that is contained in the composite layer
-- the geometry of the sheet (i.e. its coordinates), so that, where applicable, individual sheets can be isolated from the whole layer
-- the coordinate reference system (CRS) used
+- the geometry of the sheet (i.e. its outline), so that individual sheets can be isolated from the whole layer
+- a name for the sheet (the ``IMAGE`` field), used to name downloaded files
+- coordinates in WGS84 (``EPSG:4326``)
 
-These should be saved in a format that looks something like this:
-
-.. code-block:: javascript
-
-    {
-        "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "geometry": {
-                "geometry_name": "the_geom",
-                "coordinates": [...]
-            },
-            "properties": {
-                "IMAGE": "...",
-                "WFS_TITLE": "..."
-                "IMAGEURL": "..."
-            },
-        }],
-        "crs": {
-            "name": "EPSG:4326"
-            },
-    }
-
-.. Check these links are still valid
-
-Some example metadata files, corresponding to the `OS one-inch 2nd edition maps <https://mapseries-tilesets.s3.amazonaws.com/1inch_2nd_ed/index.html>`_ and `OS six-inch 1st edition maps for Scotland <https://mapseries-tilesets.s3.amazonaws.com/os/6inchfirst/index.html>`_, are provided in ``MapReader/worked_examples/persistent_data``.
+See :doc:`accessing-maps-via-tileservers` for the full list of fields, an example file, and helpers to create the metadata file from a sheet index or a grid.
 
 Option 2 - If your files are already saved locally
 --------------------------------------------------

@@ -18,6 +18,7 @@ from tqdm.auto import tqdm
 from mapreader.utils.load_frames import load_from_geojson
 
 from .downloader_utils import get_grid_bb_from_polygon, get_polygon_from_grid_bb
+from .sheet_metadata import validate_sheet_metadata
 from .tile_loading import DEFAULT_TEMP_FOLDER, TileDownloader
 from .tile_merging import TileMerger
 
@@ -56,6 +57,9 @@ class SheetDownloader:
             print(self.__str__())
         else:
             raise ValueError("[ERROR] Metadata file not found.")
+
+        for problem in validate_sheet_metadata(self.metadata):
+            print(f"[WARNING] {problem}")
 
         if isinstance(download_url, str):
             my_ts = [download_url]
@@ -129,9 +133,13 @@ class SheetDownloader:
             else:
                 raise ValueError(f"[ERROR] {date_col} not found in metadata columns.")
 
-        else:
+        elif "WFS_TITLE" in self.metadata.columns:
             self.metadata["published_date"] = self.metadata["WFS_TITLE"].apply(
                 self._extract_date_from_wfs_title
+            )
+        elif "published_date" not in self.metadata.columns:
+            raise ValueError(
+                "[ERROR] No publication dates found. Please pass the metadata column containing them as ``date_col``."
             )
 
         self.metadata["published_date"] = self.metadata["published_date"].astype(
@@ -460,7 +468,7 @@ class SheetDownloader:
             divider = 14 * "="
             print(f"{divider}\nQuery results:\n{divider}")
             for i in self.found_queries.index:
-                map_url = self.found_queries.loc[i, "IMAGEURL"]
+                map_url = self.found_queries.loc[i].get("IMAGEURL")
                 map_bounds = self.found_queries.loc[i, "geometry"].bounds
                 print(f"URL:     \t{map_url}")
                 print(f"coordinates (bounds):  \t{map_bounds}")
@@ -558,6 +566,10 @@ class SheetDownloader:
         )
 
         if existing_id is False:
+            if "IMAGE" not in feature.keys():
+                raise KeyError(
+                    "[ERROR] No ``IMAGE`` field in metadata. It is needed to name downloaded map sheets."
+                )
             map_name = f"map_{feature['IMAGE']}"
         else:
             map_name = existing_id[:-4]  # remove file extension (assuming .png)
@@ -634,17 +646,20 @@ class SheetDownloader:
 
         # get default metadata
         metadata_dict["name"] = os.path.basename(img_path)
-        metadata_dict["url"] = str(feature["IMAGEURL"])
+        url = feature.get("IMAGEURL")
+        metadata_dict["url"] = None if pd.isna(url) else str(url)
 
-        if "published_date" not in feature.keys():
-            date_col = kwargs.get("date_col", None)
-            if date_col:
-                date = self._convert_date_to_int(feature[date_col])
-            else:
-                date = self._extract_date_from_wfs_title(feature["WFS_TITLE"])
-            metadata_dict["published_date"] = date
+        date_col = kwargs.get("date_col", None)
+        if "published_date" in feature.keys():
+            date = feature["published_date"]
+            date = None if pd.isna(date) else int(date)
+        elif date_col:
+            date = self._convert_date_to_int(feature[date_col])
+        elif "WFS_TITLE" in feature.keys():
+            date = self._extract_date_from_wfs_title(feature["WFS_TITLE"])
         else:
-            metadata_dict["published_date"] = feature["published_date"]
+            date = None
+        metadata_dict["published_date"] = date
 
         metadata_dict["grid_bb"] = feature["grid_bb"]
 

@@ -7,6 +7,7 @@ except ImportError:
     pass
 from mapreader.download.downloader import Downloader
 from mapreader.download.downloader_utils import create_polygon_from_latlons, create_line_from_latlons
+from mapreader.download.sheet_metadata import create_sheet_metadata, create_grid_sheet_metadata, validate_sheet_metadata
 
 
 # load
