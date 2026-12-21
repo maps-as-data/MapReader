@@ -26,11 +26,17 @@ To ensure you have all the required dependencies for development, in your develo
 
 .. code-block:: bash
 
-    git clone https://github.com/Living-with-machines/MapReader.git
+    git clone https://github.com/maps-as-data/MapReader.git
     cd MapReader
-    pip install -e ".[dev]"
+    uv venv --python 3.12
+    source .venv/bin/activate
+    uv pip install -e ".[dev]"
 
 This will install MapReader in development mode, which means you can make changes to the code and see the effects without having to reinstall the package.
+
+.. note:: If you don't use `uv <https://docs.astral.sh/uv/>`__, create and activate a virtual environment with conda or venv instead (see :doc:`Step 1 of the installation instructions </getting-started/installation-instructions/1-set-up-virtual-environment>`) and use ``pip install -e ".[dev]"``.
+
+.. tip:: Environments are cheap to create with uv because packages are cached, so it is fine to create a fresh ``.venv`` for each clone of the repository.
 
 Style guide
 -----------

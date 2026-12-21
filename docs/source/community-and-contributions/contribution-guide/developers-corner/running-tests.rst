@@ -14,7 +14,7 @@ You can then run the tests using from the root of the MapReader directory using 
 .. code-block:: bash
 
    cd path/to/MapReader # change this to your path, e.g. cd ~/MapReader
-   conda activate mapreader
+   source .venv/bin/activate # or, if you use conda: conda activate mapreader
    python -m pytest -v
 
 If all tests pass, this means that MapReader has been installed and is working as expected.
@@ -31,7 +31,7 @@ For DPTextDETR, use the following commands:
 .. code-block:: bash
 
    cd path/to/MapReader # change this to your path, e.g. cd ~/MapReader
-   conda activate mapreader
+   source .venv/bin/activate # or, if you use conda: conda activate mapreader
    export ADET_PATH=path/to/DPTextDETR # change this to the path where you have saved the DPTextDETR repository
    wget https://huggingface.co/rwood-97/DPText_DETR_ArT_R_50_poly/resolve/main/art_final.pth # download the model weights
    python -m pytest -v tests_text_spotting/test_dptext_runner.py
@@ -42,7 +42,7 @@ For DeepSolo:
 .. code-block:: bash
 
    cd path/to/MapReader # change this to your path, e.g. cd ~/MapReader
-   conda activate mapreader
+   source .venv/bin/activate # or, if you use conda: conda activate mapreader
    export ADET_PATH=path/to/DeepSolo # change this to the path where you have saved the DeepSolo repository
    wget https://huggingface.co/rwood-97/DeepSolo_ic15_res50/resolve/main/ic15_res50_finetune_synth-tt-mlt-13-15-textocr.pth # download the model weights
    python -m pytest -v tests_text_spotting/test_deepsolo_runner.py
@@ -52,7 +52,7 @@ For MapTextPipeline:
 .. code-block:: bash
 
    cd path/to/MapReader # change this to your path, e.g. cd ~/MapReader
-   conda activate mapreader
+   source .venv/bin/activate # or, if you use conda: conda activate mapreader
    export ADET_PATH=path/to/MapTextPipeline # change this to the path where you have saved the MapTextPipeline repository
    wget https://huggingface.co/rwood-97/MapTextPipeline_rumsey/resolve/main/rumsey-finetune.pth # download the model weights
    python -m pytest -v tests_text_spotting/test_maptext_runner.py

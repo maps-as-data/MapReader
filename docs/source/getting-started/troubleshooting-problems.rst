@@ -1,6 +1,26 @@
 Troubleshooting
 ===============
 
+``AssertionError`` when installing with pip
+-------------------------------------------
+
+If ``pip install mapreader`` fails with an ``AssertionError`` in ``get_topological_weights``, your version of pip is too old (this is a known bug in pip 22).
+Either install with uv instead (``uv pip install mapreader``, see :doc:`installation instructions </getting-started/installation-instructions/index>`), or upgrade pip first:
+
+.. code-block:: bash
+
+   python -m pip install --upgrade pip
+   pip install mapreader
+
+``No module named 'torch'`` when installing text spotting dependencies
+----------------------------------------------------------------------
+
+If installing ``text-requirements.txt`` fails with ``ModuleNotFoundError: No module named 'torch'``, make sure MapReader (which includes PyTorch) is installed first and that you are using the ``--no-build-isolation`` flag:
+
+.. code-block:: bash
+
+   uv pip install --no-build-isolation -r text-requirements.txt
+
 .. _venv_shadowing:
 
 ``import mapreader`` imports the wrong thing
@@ -53,4 +73,4 @@ If you are having issues installing detectron2 and running a windows machine, pl
 
 - Install `Visual Studio Build Tools <https://visualstudio.microsoft.com/downloads/?q=build+tools>`__.
 - Follow instructions `here <https://stackoverflow.com/questions/64261546/how-to-solve-error-microsoft-visual-c-14-0-or-greater-is-required-when-inst>`__ to install the required packages. (The format might be different in newer versions of Visual Studio Build Tools, so you might need to look up the specific package names.
-- Once this is done, try rerunning the installation of detectron2 (`pip install "mapreader[text]"`)
+- Once this is done, try rerunning the installation of the text spotting dependencies (``uv pip install --no-build-isolation -r text-requirements.txt``)
