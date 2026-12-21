@@ -90,10 +90,11 @@ def polygon_to_svg_selector(polygon: Polygon) -> str:
 def build_web_annotation(
     polygon: Polygon,
     iiif_image_id: str,
-    body: dict,
+    body: dict | None,
     motivation: str = "supplementing",
     iiif_image_type: str = "ImageService2",
     annotation_id: str | None = None,
+    properties: dict | None = None,
 ) -> dict:
     """Build a single W3C Web Annotation for a prediction, in pixel space.
 
@@ -106,10 +107,13 @@ def build_web_annotation(
         The polygon to use as the annotation's target selector.
     iiif_image_id : str
         The IIIF Image API service id for the source image.
-    body : dict
-        The annotation body. Apart from the W3C Web Annotation terms, it can
-        contain ``score``, ``patch_id`` and ``line``, which are defined in
+    body : dict | None
+        The annotation body, saved as a ``TextualBody``, so it must have a
+        ``value``. Apart from the W3C Web Annotation terms, it can contain
+        ``score``, ``patch_id`` and ``line``, which are defined in
         :data:`MAPREADER_CONTEXT`. Keys whose value is ``None`` are left out.
+        If ``None``, the annotation has no body (e.g. for text detected
+        without being recognised).
     motivation : str, optional
         The annotation's motivation, by default ``"supplementing"``.
     iiif_image_type : str, optional
@@ -117,32 +121,52 @@ def build_web_annotation(
     annotation_id : str | None, optional
         The IRI that identifies the annotation. If ``None`` (the default),
         a random ``urn:uuid:`` IRI is used.
+    properties : dict | None, optional
+        Extra properties (``score``, ``patch_id`` or ``line``) to add to the
+        annotation itself, rather than its body. Used when there is no body.
+        Keys whose value is ``None`` are left out.
 
     Returns
     -------
     dict
     """
-    # Leave out empty values (e.g. a text prediction with no line)
-    body = {key: value for key, value in body.items() if value is not None}
-    full_body = {"type": "TextualBody", "format": "text/plain", **body}
-
-    return {
+    annotation = {
         "id": annotation_id if annotation_id is not None else annotation_iri(),
         "type": "Annotation",
         "motivation": motivation,
-        "body": full_body,
-        "target": {
-            "type": "SpecificResource",
-            "source": {
-                "id": iiif_image_id,
-                "type": iiif_image_type,
-            },
-            "selector": {
-                "type": "SvgSelector",
-                "value": polygon_to_svg_selector(polygon),
-            },
+    }
+
+    if properties is not None:
+        annotation.update(_drop_none(properties))
+
+    if body is not None:
+        # Leave out empty values (e.g. a text prediction with no line)
+        body = _drop_none(body)
+        # A TextualBody must have exactly one value (Model §3.2.4)
+        if "value" not in body:
+            raise ValueError(
+                "[ERROR] `body` must have a 'value'. Use `body=None` for an "
+                "annotation without a body."
+            )
+        annotation["body"] = {"type": "TextualBody", "format": "text/plain", **body}
+
+    annotation["target"] = {
+        "type": "SpecificResource",
+        "source": {
+            "id": iiif_image_id,
+            "type": iiif_image_type,
+        },
+        "selector": {
+            "type": "SvgSelector",
+            "value": polygon_to_svg_selector(polygon),
         },
     }
+
+    return annotation
+
+
+def _drop_none(d: dict) -> dict:
+    return {key: value for key, value in d.items() if value is not None}
 
 
 def build_annotation_page(

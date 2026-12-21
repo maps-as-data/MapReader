@@ -386,6 +386,7 @@ The annotation format
 - Every annotation, and the page, has an ``id``. By default these are random ``urn:uuid:`` IRIs. If you will publish the file on the web, pass its URL as ``base_iri`` (e.g. ``my_runner.to_iiif_annotations("iiif_text_preds.json", base_iri="https://example.org/iiif_text_preds.json")``). The page's ``id`` is then the URL itself, and each annotation's ``id`` is ``<base_iri>#annotation-<n>``.
 - Text predictions use the ``supplementing`` motivation, which is defined by the `IIIF Presentation API 3 <https://iiif.io/api/presentation/3.0/#values-for-motivation>`__ (for text transcribed from an image), so the IIIF Presentation 3 context is included. Patch classifications use the W3C ``classifying`` motivation.
 - ``score``, ``patch_id`` and ``line`` are not Web Annotation terms, so they are defined in a small MapReader context (the second item of ``@context``). ``line`` (the text's baseline, as a list of ``[x, y]`` pixel coordinates) is only written for text predictions that have one.
+- If your runner only detects text without recognising it (e.g. ``DPTextDETRRunner``), there is no text to put in a body. These annotations use the W3C ``highlighting`` motivation, have no ``body``, and have ``score``, ``patch_id`` and ``line`` on the annotation itself.
 
 To put the annotations on a web map, on top of a modern basemap, see :doc:`/using-mapreader/viewing-iiif-annotations-leaflet`.
 

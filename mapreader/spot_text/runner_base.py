@@ -647,6 +647,12 @@ class DetRunner:
 
         Predictions must be in pixel coordinates!
 
+        Predictions with text are saved with the ``supplementing`` motivation
+        and the text in a ``TextualBody``. Predictions without text (e.g. from
+        DPText-DETR, which only detects text) are saved with the
+        ``highlighting`` motivation, no body, and their score, patch id and
+        line on the annotation itself.
+
         Parameters
         ----------
         path_save : str | pathlib.Path
@@ -675,21 +681,28 @@ class DetRunner:
         for parent_id, predictions in self.parent_predictions.items():
             iiif_image_id = self.parent_df.loc[parent_id, "iiif_image_id"]
             for instance in predictions:
-                body = {
-                    "value": instance.text,
+                details = {
                     "score": instance.score,
                     "patch_id": instance.patch_id,
                     "line": list(instance.pixel_line.coords)
                     if instance.pixel_line is not None
                     else None,
                 }
+                if instance.text is None:
+                    # Text was detected but not recognised (e.g. DPText-DETR),
+                    # so there is no text body: highlight the area instead
+                    body, properties, motivation = None, details, "highlighting"
+                else:
+                    body = {"value": instance.text, **details}
+                    properties, motivation = None, "supplementing"
                 annotations.append(
                     build_web_annotation(
                         polygon=instance.pixel_geometry,
                         iiif_image_id=iiif_image_id,
                         body=body,
-                        motivation="supplementing",
+                        motivation=motivation,
                         annotation_id=annotation_iri(base_iri, len(annotations)),
+                        properties=properties,
                     )
                 )
 

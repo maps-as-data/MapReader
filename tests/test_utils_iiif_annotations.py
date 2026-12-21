@@ -112,3 +112,28 @@ def test_save_web_annotations(annotation, tmp_path):
     assert page["id"] == "https://example.org/a.json"
     assert page["type"] == "AnnotationPage"
     assert page["items"] == [annotation]
+
+
+def test_build_web_annotation_no_body():
+    annotation = build_web_annotation(
+        polygon=box(0, 0, 1, 1),
+        iiif_image_id=IMAGE_ID,
+        body=None,
+        motivation="highlighting",
+        properties={"score": 0.8, "patch_id": "patch-0", "line": None},
+    )
+    assert "body" not in annotation
+    assert annotation["motivation"] == "highlighting"
+    assert annotation["score"] == 0.8
+    assert annotation["patch_id"] == "patch-0"
+    assert "line" not in annotation
+
+
+def test_build_web_annotation_body_without_value_error():
+    # A TextualBody must have exactly one value
+    with pytest.raises(ValueError, match="value"):
+        build_web_annotation(
+            polygon=box(0, 0, 1, 1),
+            iiif_image_id=IMAGE_ID,
+            body={"value": None, "score": 0.8},
+        )
