@@ -94,7 +94,9 @@ def test_init(groma, map_dfs):
     assert len(groma._view._cells) == 24
     assert groma._view._cell_labels == [-1] * 24
     assert groma._view._overview.startswith("data:image/jpeg;base64,")
-    assert groma.annotations_file == f"{tmp_path}/annotations/task_#test#.csv"
+    assert groma.annotations_file == os.path.join(
+        f"{tmp_path}/annotations", "task_#test#.csv"
+    )
     # no labels yet, so no suggestions
     assert groma._view._cell_suggestions == [[-1, 0.0]] * 24
 
@@ -649,7 +651,10 @@ def test_settings(groma, map_dfs, config_dir):
     assert groma.settings["theme"] == "light"
     assert groma.settings["label_opacity"] == 0.38
     # the settings panel names the file actually used
-    assert groma._view._settings_path == str(config_dir / "mapreader" / "groma.json")
+    # shown with ~ for the home folder, which on Windows holds tmp_path
+    assert os.path.expanduser(groma._view._settings_path) == str(
+        config_dir / "mapreader" / "groma.json"
+    )
 
     # a change in the settings panel is saved and applies label colours
     groma._view.settings = {
