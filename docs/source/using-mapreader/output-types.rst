@@ -5,7 +5,7 @@ MapReader can save its outputs in three main formats:
 
 - :ref:`CSV <output_csv>` files, for tabular data such as your patch and parent metadata and your patch classification predictions.
 - :ref:`GeoJSON <output_geojson>` files, for georeferenced patches and text spotting predictions that you'd like to load into GIS software.
-- :ref:`IIIF annotations <output_iiif>`, for predictions on maps downloaded from IIIF, saved as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
+- :ref:`Web Annotations <output_web_annotations>`, for predictions saved in the W3C `Web Annotation Data Model <https://www.w3.org/TR/annotation-model/>`__ format and linked to the source image (currently for maps downloaded from IIIF).
 
 This page explains which methods produce each format and what the files look like.
 
@@ -160,20 +160,27 @@ e.g. ``text_preds.geojson``:
 
 If your maps are not georeferenced, use ``to_csv`` instead (see :ref:`above <output_csv>`).
 
-.. _output_iiif:
+.. _output_web_annotations:
 
-IIIF annotations
-----------------
+Web Annotations
+---------------
 
-If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can save your predictions as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
-These can be viewed in IIIF viewers or combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project your predictions into real-world coordinates downstream.
+Web Annotations follow the W3C `Web Annotation Data Model <https://www.w3.org/TR/annotation-model/>`__, a standard for attaching information to a resource, or a region of one, such as part of an image.
+MapReader saves each prediction as a Web Annotation linked to the image it was made on.
+
+At the moment, each annotation points at the source image's IIIF Image service.
+This means your maps must have been downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (so your ``parent_df`` has an ``iiif_image_id`` column), which is why the methods are called ``to_iiif_annotations``.
+
+Web Annotations can be viewed in IIIF viewers.
+Because they are in pixel coordinates, they can also be combined with a `Georeference Annotation <https://docs.allmaps.org/georeference-annotations>`__ for the same image to project your predictions into real-world coordinates.
+Georeference Annotations follow the `IIIF Georeference Extension <https://iiif.io/api/extension/georef/>`__ and can be made with `Allmaps <https://allmaps.org/>`__.
 
 There are two ``to_iiif_annotations`` methods:
 
 - ``ClassifierContainer.to_iiif_annotations(set_name, parent_df, path_save)`` saves your patch classification predictions (see the :doc:`Infer </using-mapreader/step-by-step-guide/4-classify/infer>` guide). Your patch dataframe must have ``parent_id`` and ``pixel_bounds`` columns.
 - ``to_iiif_annotations(path_save)`` on a text spotting runner saves your text predictions (see the :doc:`Spot text </using-mapreader/step-by-step-guide/6-spot-text>` guide). You need to run ``convert_to_parent_pixel_bounds`` first.
 
-The output is a JSON file containing a list of annotations, one per patch or text prediction.
+The output is a JSON file containing a list of Web Annotations, one per patch or text prediction.
 Each annotation has:
 
 - a ``target`` pointing at the source IIIF image service (``source.id``), with an ``SvgSelector`` giving the polygon in the parent image's **pixel coordinates**;

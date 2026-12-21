@@ -152,10 +152,10 @@ This will save your patch dataframe, with ``predicted_label``, ``pred`` and ``co
 See :ref:`CSV <output_csv>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file.
 
 
-Saving to IIIF Web Annotations
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Saving to Web Annotations
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your patch classification predictions as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
+If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your patch classification predictions as Web Annotations, following the W3C `Web Annotation Data Model <https://www.w3.org/TR/annotation-model/>`__, linked to the source IIIF image.
 
 This is done using the ``to_iiif_annotations`` method, which takes the name of the dataset to save predictions for and your ``parent_df``:
 
@@ -165,7 +165,7 @@ This is done using the ``to_iiif_annotations`` method, which takes the name of t
 
 This will save a JSON file containing one annotation per patch, with the patch's pixel bounds (relative to its parent image) as the polygon and the predicted label and confidence score in the annotation body.
 
-See :ref:`IIIF annotations <output_iiif>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
+See :ref:`Web Annotations <output_web_annotations>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
 
 
 .. _add_preds_to_metadata:

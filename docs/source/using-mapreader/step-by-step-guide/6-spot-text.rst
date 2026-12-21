@@ -332,10 +332,10 @@ This will create a folder called "my_preds" and save the patch, parent and geore
 
 As above, you can use the ``centroid=True`` argument to save the centroid of the bounding box instead of the full polygon.
 
-Saving to IIIF Web Annotations
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Saving to Web Annotations
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your predictions as `W3C Web Annotations <https://www.w3.org/TR/annotation-model/>`__ linked to the source IIIF image.
+If your maps were downloaded from IIIF using the :class:`~.download.iiif_downloader.IIIFDownloader` (and so your ``parent_df`` has an ``iiif_image_id`` column), you can also save your predictions as Web Annotations, following the W3C `Web Annotation Data Model <https://www.w3.org/TR/annotation-model/>`__, linked to the source IIIF image.
 
 This is done using the ``to_iiif_annotations`` method:
 
@@ -346,7 +346,7 @@ This is done using the ``to_iiif_annotations`` method:
 
 This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
 
-See :ref:`IIIF annotations <output_iiif>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
+See :ref:`Web Annotations <output_web_annotations>` on the :doc:`Output types </using-mapreader/output-types>` page for an example of this file and how to use it.
 
 
 Loading

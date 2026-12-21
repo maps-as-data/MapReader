@@ -665,7 +665,7 @@ e.g. :
 
 This will save your ``ClassifierContainer`` as ``classifier.pkl`` and your model as ``model_classifier.pkl``.
 
-To save your model's predictions (e.g. as CSV or IIIF annotations), see :ref:`Save predictions <save_predictions_train>` below and the :doc:`Output types </using-mapreader/output-types>` page.
+To save your model's predictions (e.g. as CSV or Web Annotations), see :ref:`Save predictions <save_predictions_train>` below and the :doc:`Output types </using-mapreader/output-types>` page.
 
 Infer (predict)
 ----------------
