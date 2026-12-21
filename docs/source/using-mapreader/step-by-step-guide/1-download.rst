@@ -518,11 +518,15 @@ Again, by default, these will result in the directory structure shown in :ref:`d
 
 .. note:: As with the ``download_map_sheets_by_queries`` method, see :ref:`download_guidance` for further guidance.
 
+.. _Download_IIIF:
+
 Downloading maps from IIIF servers
 ----------------------------------
 
 MapReader can also download maps from IIIF servers using the ``IIIFDownloader`` class.
 For more information on IIIF, see their documentation `here <https://iiif.io/>`_.
+
+For help finding the IIIF manifest or Allmaps annotation URLs to use, see :doc:`/using-mapreader/input-guidance/accessing-maps-via-iiif`.
 
 MapReader accepts any IIIF manifest which is compliant with the IIIF Presentation API (version `2 <https://iiif.io/api/presentation/2.1/>`__ or `3 <https://iiif.io/api/presentation/3.0/>`__).
 
