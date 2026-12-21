@@ -24,6 +24,15 @@ To install ``mapreader`` without the text spotting dependencies (i.e. just the c
 
 .. note:: To install the dev dependencies too, use ``uv pip install "mapreader[dev]"``.
 
+.. admonition:: Updating an existing installation
+   :class: tip
+
+   To update a PyPI installation of MapReader to the latest release, run:
+
+   .. code-block:: bash
+
+      uv pip install --upgrade mapreader
+
 Method 2: Install from source
 -----------------------------
 
@@ -61,13 +70,18 @@ Finally, to install the text spotting dependencies, from the ``MapReader`` direc
 
    uv pip install --no-build-isolation -r text-requirements.txt
 
-.. note:: The ``--no-build-isolation`` flag is needed because these packages (e.g. detectron2) need PyTorch while they are being built. It lets them use the PyTorch you installed with MapReader. Building them takes a few minutes and needs a C++ compiler (on Windows, see :doc:`troubleshooting </getting-started/troubleshooting-problems>`).
+.. note:: The ``--no-build-isolation`` flag is required because detectron2 and the text spotting frameworks import ``torch`` in their ``setup.py`` files. It lets them use the PyTorch you installed with MapReader. Without it, they are built in an isolated environment where ``torch`` is not installed, and the install fails with ``Getting requirements to build wheel did not run successfully`` or ``No module named 'torch'``. Building them takes a few minutes and needs a C++ compiler (on Windows, see :doc:`troubleshooting </getting-started/troubleshooting-problems>`).
 
-.. admonition:: Updating MapReader later
+.. admonition:: Updating an existing installation
+   :class: tip
 
-   If you have already installed MapReader from source and want to update it, you do not need to clone the repository again. Instead, from the ``MapReader`` directory, run:
+   If you have already cloned the MapReader repository, you do not need to clone it again to update MapReader.
+   Instead, from the ``MapReader`` directory, pull the latest changes and reinstall:
 
    .. code-block:: bash
 
+      cd MapReader
       git pull
       uv pip install .
+
+   If you use the text spotting functionality, you should also re-run ``uv pip install --no-build-isolation -r text-requirements.txt`` in case its dependencies have changed.

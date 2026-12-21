@@ -87,17 +87,23 @@ You can also use Python's built-in ``venv`` module, if you already have Python i
 
    If this returns a version below 3.10, you will need to download an updated Python version from `here <https://www.python.org/downloads/>`__.
 
--  Create a new virtual Python environment for ``mapreader`` (you can call this whatever you like, we use ``mapreader``):
+-  Create a new virtual Python environment for ``mapreader`` (you can call this whatever you like, we use ``.venv``, a common convention that keeps the folder hidden and out of the way):
 
    .. code-block:: bash
 
-      python3 -m venv mapreader
+      python3 -m venv .venv
+
+   .. note:: Avoid naming your virtual environment ``mapreader``.
+      ``venv`` creates a folder with the environment's name, and if you start Python or Jupyter from the directory containing a folder called ``mapreader``, ``import mapreader`` may import that folder instead of the MapReader package.
+      See :ref:`venv_shadowing` for more details.
 
 -  Activate your virtual environment:
 
    .. code-block:: bash
 
-      source mapreader/bin/activate
+      source .venv/bin/activate
+
+   On Windows, use ``.venv\Scripts\activate`` instead.
 
 -  Upgrade pip (older versions of pip can fail to install MapReader):
 

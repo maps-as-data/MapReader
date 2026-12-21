@@ -10,3 +10,4 @@ Please read this guide **before** looking through the worked examples to ensure 
 
    input-guidance/index
    step-by-step-guide/index
+   viewing-iiif-annotations-leaflet
