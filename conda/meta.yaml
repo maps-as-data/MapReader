@@ -1,8 +1,10 @@
-{% set data = load_setup_py_data() %}
+{% set pyproject = load_file_data('pyproject.toml') %}
+{% set project = pyproject['project'] %}
+{% set version = environ.get('GIT_DESCRIBE_TAG', 'v0.0.0').lstrip('v') %}
 
 package:
   name: mapreader
-  version: {{ data['version'] }}
+  version: {{ version }}
 
 source:
   path: ..
@@ -16,10 +18,6 @@ build:
   # Now build the package itself
   - {{ PYTHON }} -m pip install --no-deps --ignore-installed -vv .
   
-#   entry_points:
-#     {% for entry in data['entry_points']['console_scripts'] %}
-#       - {{ entry.split('=')[0].strip() }} = {{ entry.split('=')[1].strip() }}
-#     {% endfor %}
   
 
 requirements:
@@ -28,11 +26,12 @@ requirements:
   #   - pip
   build:
     - python
-    - setuptools
+    - setuptools >=77
+    - setuptools-scm >=8
   run:
     - python >=3.8,<3.9.0a0
-    # Dependencies are defined in setup.py. Copy them here, handling any special cases.
-    {% for dep in data['install_requires'] %}
+    # Dependencies are defined in pyproject.toml. Copy them here, handling any special cases.
+    {% for dep in project['dependencies'] %}
     # Map PyPI names to conda-forge names. EG:
     # - torch to pytorch
     {% if dep.startswith('torch') and not dep.startswith('torchvision') %}
@@ -58,7 +57,7 @@ test:
     - pytest -k test_import
 
 about:
-  home: {{ data['url'] }}
-  summary: {{ data['description'] }}
-  license: {{ data.get('license') }}
+  home: {{ project['urls']['Homepage'] }}
+  summary: {{ project['description'] }}
+  license: {{ project['license'] }}
   license_file: LICENSE

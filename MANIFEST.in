@@ -1,0 +1,10 @@
+# setuptools-scm adds every git-tracked file to the sdist; keep it to the package.
+prune .github
+prune conda
+prune container
+prune docs
+prune nls_metadata
+prune paper
+prune tests
+exclude .all-contributorsrc .pre-commit-config.yaml .readthedocs.yaml .ruff.toml
+exclude CITATION.cff CODE_OF_CONDUCT.md contributors.md text-requirements.txt uv.lock

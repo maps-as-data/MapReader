@@ -28,9 +28,11 @@ To ensure you have all the required dependencies for development, in your develo
 
     git clone https://github.com/maps-as-data/MapReader.git
     cd MapReader
-    uv venv --python 3.12
+    uv sync
     source .venv/bin/activate
-    uv pip install -e ".[dev]"
+
+``uv sync`` creates a ``.venv`` with MapReader and the ``dev`` dependency group, using the versions pinned in ``uv.lock``.
+Add ``--group text`` to include the text spotting dependencies.
 
 This will install MapReader in development mode, which means you can make changes to the code and see the effects without having to reinstall the package.
 
@@ -47,7 +49,7 @@ When making your changes, please:
 - Try to use the numpy-style docstrings (as per `this link <https://numpydoc.readthedocs.io/en/latest/format.html#>`__).
 - Ensure all docstrings are kept up to date and reflect any changes to code functionality you have made.
 - Add and run tests for your code.
-- If you add new dependencies, add these to our ``setup.py``.
+- If you add new dependencies, add these to ``pyproject.toml`` (for example with ``uv add <package>``) and commit the updated ``uv.lock``.
 - If possible, update the MapReader user guide and worked examples to reflect your changes.
 
 When you are done making changes, please:

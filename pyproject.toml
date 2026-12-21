@@ -1,0 +1,253 @@
+[build-system]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mapreader"
+dynamic = ["version"]
+description = "A computer vision pipeline for the semantic exploration of maps/images at scale"
+readme = "README.md"
+authors = [{ name = "MapReader team" }]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = [
+    "Computer Vision",
+    "Classification",
+    "Deep Learning",
+    "living with machines",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Operating System :: Unix",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "matplotlib>=3.5.0,<4.0.0",
+    "numpy>=1.21.5,<3.0.0",
+    "pandas>=2.0.0,<3.0.0",
+    "pyproj>=3.2.0,<4.0.0",
+    "azure-storage-blob>=12.9.0,<13.0.0",
+    "aiohttp>=3.8.1,<4.0.0",
+    "Shapely>=2.0.0,<3.0.0",
+    "nest-asyncio>=1.5.1,<2.0.0",
+    "scikit-image>=0.18.3",
+    "scikit-learn>=1.0.1,<2.0.0",
+    "torch>=1.10.0,<=2.12.0",
+    "torchvision>=0.11.1,<=0.27.0",
+    "jupyter>=1.0.0,<2.0.0",
+    "ipykernel>=6.5.1,<8.0.0",
+    "ipywidgets>=8.0.0,<9.0.0",
+    "ipyannotate==0.1.0-beta.0",
+    "Cython>=0.29.24,<4.0.0",
+    "PyYAML>=6.0,<7.0",
+    "tensorboard>=2.7.0,<3.0.0",
+    "parhugin>=0.0.3,<0.0.4",
+    "geopy>=2.1.0,<3.0.0",
+    "rasterio>=1.2.10,<2.0.0",
+    "simplekml>=1.3.6,<2.0.0",
+    "tqdm<5.0.0",
+    "torchinfo<2.0.0",
+    "openpyxl>=3.1.2,<4.0.0",
+    "geopandas>=1.0.0,<2.0.0",
+    "pyogrio>=0.7.2",
+    "cartopy>=0.22.0",
+    "joblib>=1.4.0",
+    "opencv-python>=4.8.1.78,<5.0.0.0",
+    "folium>=0.12,<1.0.0",
+    "mapclassify>=2.0.0,<3.0.0",
+    "xyzservices>=2024.9.0",
+    "piffle>=0.7.0",
+    "lxml",
+]
+
+[project.optional-dependencies]
+# Kept as an extra so `pip install "mapreader[dev]"` keeps working from PyPI.
+dev = [
+    "pytest<10.0.0",
+    "pytest-cov>=4.1.0,<8.0.0",
+    "timm<2.0.0",
+    "transformers>=4.26.0,<5.0.0,!=4.50.0",
+    "black>=23.7.0,<27.0.0",
+    "flake8>=6.0.0,<8.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/maps-as-data/MapReader"
+Documentation = "https://mapreader.readthedocs.io/"
+Source = "https://github.com/maps-as-data/MapReader"
+Changelog = "https://github.com/maps-as-data/MapReader/blob/main/CHANGELOG.md"
+
+[project.scripts]
+mapreader = "mapreader:print_version"
+
+# PEP 735 dependency groups: local/development only, never published to PyPI.
+[dependency-groups]
+# Installed by default by `uv sync`. Mirrors the `dev` extra.
+dev = ["mapreader[dev]"]
+# Text-spotting models. These are git dependencies, which PyPI rejects in
+# package metadata, so they live here instead of in an extra.
+# Keep in sync with text-requirements.txt (used by pip < 25.1 and the container).
+text = [
+    "detectron2 @ git+https://github.com/facebookresearch/detectron2.git",
+    "DeepSolo @ git+https://github.com/maps-as-data/DeepSolo.git",
+    "DPText-DETR @ git+https://github.com/maps-as-data/DPText-DETR.git",
+    "MapTextPipeline @ git+https://github.com/maps-as-data/MapTextPipeline.git",
+    "WordSpotter @ git+https://github.com/maps-as-data/Self-Sequencer.git#subdirectory=WordSpotter",
+]
+
+[tool.setuptools.packages.find]
+include = ["mapreader*"]
+
+[tool.setuptools_scm]
+version_file = "mapreader/_version.py"
+# Close to versioneer's old "pep440-pre" style (1.8.3.post1.devN after v1.8.3),
+# and without a local "+g<hash>" part, which (Test)PyPI rejects.
+version_scheme = "no-guess-dev"
+local_scheme = "no-local-version"
+
+[tool.uv]
+# The version comes from git, so rebuild the project when the commit or tags change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { git = { commit = true, tags = true } },
+]
+
+# The text-spotting packages import torch in setup.py. Give their builds the
+# same torch as the project environment, so `uv sync --group text` works
+# without `--no-build-isolation`.
+[tool.uv.extra-build-dependencies]
+detectron2 = [{ requirement = "torch", match-runtime = true }, "ninja"]
+deepsolo = [{ requirement = "torch", match-runtime = true }, "ninja"]
+dptext-detr = [{ requirement = "torch", match-runtime = true }, "ninja"]
+maptextpipeline = [{ requirement = "torch", match-runtime = true }, "ninja"]
+wordspotter = [{ requirement = "torch", match-runtime = true }, "ninja"]
+
+# match-runtime needs static metadata: otherwise uv would have to run these
+# setup.py files (and so import torch) while locking. Copied from each
+# package's setup.py; update them if upstream changes its install_requires.
+[[tool.uv.dependency-metadata]]
+name = "detectron2"
+version = "0.6"
+requires-python = ">=3.7"
+requires-dist = [
+    "Pillow>=7.1",
+    "matplotlib",
+    "pycocotools>=2.0.2",
+    "termcolor>=1.1",
+    "yacs>=0.1.8",
+    "tabulate",
+    "cloudpickle",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "fvcore>=0.1.5,<0.1.6",
+    "iopath>=0.1.7,<0.1.10",
+    "omegaconf>=2.1,<2.4",
+    "hydra-core>=1.1",
+    "black",
+    "packaging",
+]
+
+[[tool.uv.dependency-metadata]]
+name = "deepsolo"
+version = "0.0.1"
+requires-python = ">=3.9"
+requires-dist = [
+    "termcolor>=1.1",
+    "Pillow>=6.0",
+    "yacs>=0.1.6",
+    "tabulate",
+    "cloudpickle",
+    "matplotlib",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "rapidfuzz",
+    "Polygon3",
+    "shapely",
+    "scikit-image",
+    "editdistance",
+    "opencv-python",
+    "numba",
+]
+
+[[tool.uv.dependency-metadata]]
+name = "dptext-detr"
+version = "0.0.1"
+requires-python = ">=3.9"
+requires-dist = [
+    "termcolor>=1.1",
+    "Pillow>=6.0",
+    "yacs>=0.1.6",
+    "tabulate",
+    "cloudpickle",
+    "matplotlib",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "rapidfuzz",
+    "Polygon3",
+    "shapely",
+    "scikit-image",
+    "editdistance",
+    "opencv-python",
+    "numba",
+]
+
+[[tool.uv.dependency-metadata]]
+name = "maptextpipeline"
+version = "0.0.1"
+requires-python = ">=3.9"
+requires-dist = [
+    "termcolor>=1.1",
+    "Pillow>=6.0",
+    "yacs>=0.1.6",
+    "tabulate",
+    "cloudpickle",
+    "matplotlib",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "rapidfuzz",
+    "Polygon3",
+    "shapely",
+    "scikit-image",
+    "editdistance",
+    "opencv-python",
+    "numba",
+]
+
+[[tool.uv.dependency-metadata]]
+name = "wordspotter"
+version = "0.0.1"
+requires-python = ">=3.9"
+requires-dist = [
+    "termcolor>=1.1",
+    "Pillow>=6.0",
+    "yacs>=0.1.6",
+    "tabulate",
+    "cloudpickle",
+    "matplotlib",
+    "tqdm>4.29.0",
+    "tensorboard",
+    "rapidfuzz",
+    "Polygon3",
+    "shapely",
+    "scikit-image",
+    "editdistance",
+    "opencv-python",
+    "numba",
+]
