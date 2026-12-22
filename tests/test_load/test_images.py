@@ -515,6 +515,18 @@ def test_patchify_pixels(sample_dir, image_id, tmp_path):
     assert os.path.isfile(f"{tmp_path}/patch-0-0-3-3-#{image_id}#.png")
 
 
+def test_patchify_verbose(sample_dir, image_id, tmp_path, capfd):
+    maps = MapImages(f"{sample_dir}/{image_id}")
+    image_path = maps.parents[image_id]["image_path"]
+    maps.patchify_all(patch_size=3, path_save=tmp_path)
+    out, _ = capfd.readouterr()
+    assert os.path.relpath(image_path) not in out
+
+    maps.patchify_all(patch_size=3, path_save=tmp_path, verbose=True)
+    out, _ = capfd.readouterr()
+    assert f"[INFO] Patchifying {os.path.relpath(image_path)}" in out
+
+
 def test_patchify_pixels_skip_blank_rgb(sample_dir, tmp_path):
     maps = MapImages(f"{sample_dir}/cropped_blank_corners_rgb.tif")
     maps.patchify_all(patch_size=3, path_save=tmp_path, skip_blank_patches=True)
