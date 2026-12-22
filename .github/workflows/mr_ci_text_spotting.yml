@@ -10,7 +10,8 @@ on:
       - "mapreader/spot_text/**"
       - "tests/test_text_spotting/**"
       - "text-requirements.txt"
-      - "setup.py"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/mr_ci_text_spotting.yml"
   # Run on every push to main, to catch changes elsewhere that break text spotting
   push:
