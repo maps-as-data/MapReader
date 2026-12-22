@@ -7,10 +7,7 @@ import time
 import urllib
 import urllib.request
 
-import cartopy.crs as ccrs
 import geopandas as gpd
-import matplotlib.image as mpimg
-import matplotlib.pyplot as plt
 import pandas as pd
 from shapely.geometry import LineString, Point, Polygon
 from tqdm.auto import tqdm
@@ -516,6 +513,8 @@ class SheetDownloader:
             return False  # coordinates not in metadata means image doesn't exist
 
         if os.path.exists(f"{path_save}{image_id}"):
+            import matplotlib.image as mpimg
+
             try:
                 # check image is valid
                 mpimg.imread(f"{path_save}{image_id}")
@@ -1155,6 +1154,9 @@ class SheetDownloader:
         add_id : bool, optional
             Whether to add an ID (WFS ID number) to each map sheet, by default False.
         """
+        import cartopy.crs as ccrs
+        import matplotlib.pyplot as plt
+
         plt.figure(figsize=[15, 15])
 
         ax = plt.axes(projection=ccrs.PlateCarree())
