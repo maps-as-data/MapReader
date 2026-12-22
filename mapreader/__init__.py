@@ -48,6 +48,7 @@ except ImportError:
 
 # post process
 from mapreader.process.context_post_process import ContextPostProcessor
+from mapreader.process.deduplicate import deduplicate_patches
 from mapreader.process.occlusion_analysis import OcclusionAnalyzer
 
 # utils
