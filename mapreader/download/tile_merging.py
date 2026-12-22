@@ -7,6 +7,8 @@ import os
 from PIL import Image
 from tqdm.auto import tqdm
 
+from mapreader.utils.image_io import open_image
+
 from .data_structures import GridBoundingBox, GridIndex
 from .tile_loading import DEFAULT_IMG_DOWNLOAD_FORMAT, DEFAULT_TEMP_FOLDER
 
@@ -108,7 +110,7 @@ class TileMerger:
         PIL.Image
         """
         filename = self._generate_tile_name(cell_index)
-        image = Image.open(filename)
+        image = open_image(filename)
         return image
 
     def _load_tile_size(self, grid_bb: GridBoundingBox):
@@ -191,7 +193,7 @@ class TileMerger:
         ):
             current_cell = GridIndex(x, y, grid_bb.z)
             try:
-                current_tile = Image.open(self._generate_tile_name(current_cell))
+                current_tile = open_image(self._generate_tile_name(current_cell))
                 merged_image.paste(current_tile, (tile_size * i, tile_size * j))
             except FileNotFoundError:
                 logger.info(f"Cannot find tile with grid_index = {current_cell}")

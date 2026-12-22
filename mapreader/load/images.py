@@ -20,7 +20,7 @@ import pandas as pd
 import PIL
 import rasterio
 import xyzservices as xyz
-from PIL import Image, ImageOps, ImageStat
+from PIL import ImageOps, ImageStat
 from pyproj import Transformer
 from rasterio.plot import reshape_as_raster
 from shapely.geometry import box
@@ -28,6 +28,7 @@ from tqdm.auto import tqdm
 
 from mapreader.download.data_structures import GridBoundingBox, GridIndex
 from mapreader.download.downloader_utils import get_polygon_from_grid_bb
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import (
     get_geodataframe,
     load_from_csv,
@@ -301,7 +302,7 @@ class MapImages:
     @staticmethod
     def _check_image_mode(image_path):
         try:
-            img = Image.open(image_path)
+            img = open_image(image_path)
         except PIL.UnidentifiedImageError:
             raise PIL.UnidentifiedImageError(
                 f"[ERROR] {image_path} is not an image file.\n\n\
@@ -548,7 +549,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         for i, image_id in enumerate(sample_image_ids):
             plt.subplot(num_samples // 3 + 1, 3, i + 1)
-            img = Image.open(self.images[tree_level][image_id]["image_path"])
+            img = open_image(self.images[tree_level][image_id]["image_path"])
             plt.title(image_id, size=8)
 
             # check if grayscale
@@ -841,7 +842,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         tree_level = self._get_tree_level(image_id)
 
         try:
-            img = Image.open(self.images[tree_level][image_id]["image_path"])
+            img = open_image(self.images[tree_level][image_id]["image_path"])
             # shape = (hwc)
             height = img.height
             width = img.width
@@ -1365,7 +1366,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         tree_level = self._get_tree_level(image_id)
 
         parent_path = self.images[tree_level][image_id]["image_path"]
-        img = Image.open(parent_path)
+        img = open_image(parent_path)
 
         if resize_factor:
             original_height, original_width = img.height, img.width
@@ -1474,7 +1475,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         tree_level = self._get_tree_level(image_id)
 
         parent_path = self.images[tree_level][image_id]["image_path"]
-        img = Image.open(parent_path)
+        img = open_image(parent_path)
 
         if resize_factor:
             original_height, original_width = img.height, img.width
@@ -1634,7 +1635,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             for patch in list_patches:
                 patch_data = self.patches[patch]
                 patch_keys = patch_data.keys()
-                img = Image.open(patch_data["image_path"])
+                img = open_image(patch_data["image_path"])
                 height = img.height
                 width = img.width
 
@@ -1876,7 +1877,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         Users with georeferenced images may wish to use the `explore_patches` method instead.
         """
         image_path = self.parents[parent_id]["image_path"]
-        img = Image.open(image_path)
+        img = open_image(image_path)
 
         if style_kwargs is None:
             style_kwargs = {}
@@ -2445,7 +2446,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
             crs = self.parents[parent_id].get("crs", "EPSG:4326")
 
         parent_affine = rasterio.transform.from_bounds(*coords, width, height)
-        parent = Image.open(parent_path)
+        parent = open_image(parent_path)
 
         with rasterio.open(
             f"{geotiff_path}",
@@ -2523,7 +2524,7 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
 
         patch_path = self.patches[patch_id]["image_path"]
         patch_dir = os.path.dirname(patch_path)
-        patch = Image.open(patch_path)
+        patch = open_image(patch_path)
 
         if not os.path.exists(patch_dir):
             raise ValueError(f'[ERROR] Patch directory "{patch_dir}" does not exist.')

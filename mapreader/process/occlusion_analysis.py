@@ -15,6 +15,7 @@ from torch import nn
 from torchvision import transforms
 from tqdm.auto import tqdm
 
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
 
 
@@ -250,7 +251,7 @@ class OcclusionAnalyzer:
         """
 
         image_path = self.patch_df.loc[image_id, "image_path"]
-        image = Image.open(image_path).convert("RGB")
+        image = open_image(image_path).convert("RGB")
 
         # preprocess the image and get the real prediction
         image_tensor = self._preprocess_image(image)

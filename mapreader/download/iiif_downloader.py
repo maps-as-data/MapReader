@@ -23,6 +23,8 @@ from rasterio.plot import reshape_as_raster
 from shapely import Polygon
 from tqdm.auto import tqdm
 
+from mapreader.utils.image_io import open_image
+
 
 class IIIFDownloader:
     def __init__(
@@ -443,6 +445,6 @@ class IIIFDownloader:
                 )
                 response.raise_for_status()
 
-                tile = Image.open(io.BytesIO(response.content))
+                tile = open_image(io.BytesIO(response.content))
                 image.paste(tile, (x, y))
         return image

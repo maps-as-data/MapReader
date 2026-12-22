@@ -20,6 +20,7 @@ from IPython.display import clear_output, display
 from numpy import array_split
 from PIL import Image, ImageOps
 
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
 
 from ..load.loader import load_patches
@@ -542,7 +543,7 @@ class Annotator:
 
         def get_square(image_path, dim=True, border=False):
             # Resize the image
-            im = Image.open(image_path)
+            im = open_image(image_path)
 
             # Dim the image
             if dim in ["True", True]:
@@ -589,7 +590,7 @@ class Annotator:
             height, width, _ = self.patch_df.at[ix, "shape"]
         except KeyError:
             im_path = self.patch_df.at[ix, self.patch_paths_col]
-            im = Image.open(im_path)
+            im = open_image(im_path)
             height = im.height
             width = im.width
 
@@ -936,7 +937,7 @@ class Annotator:
             A PIL.Image object of the image at the given index.
         """
         image_path = self.patch_df.at[ix, self.patch_paths_col]
-        image = Image.open(image_path)
+        image = open_image(image_path)
 
         if self.resize_to is not None:
             image = ImageOps.contain(image, (self.resize_to, self.resize_to))

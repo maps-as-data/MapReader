@@ -11,12 +11,12 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from PIL import Image
 from sklearn.model_selection import train_test_split
 from torch import Tensor
 from torch.utils.data import DataLoader, Sampler, WeightedRandomSampler
 from torchvision.transforms import Compose
 
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import load_from_csv, load_from_geojson
 
 from .datasets import PatchContextDataset, PatchDataset
@@ -302,7 +302,7 @@ Number of annotations remaining: {len(self.annotations)}"
         patch_path = self.annotations.loc[patch_id, self.patch_paths_col]
         patch_label = self.annotations.loc[patch_id, self.label_col]
         try:
-            img = Image.open(patch_path)
+            img = open_image(patch_path)
         except FileNotFoundError as e:
             e.add_note(
                 f'[ERROR] File could not be found: "{patch_path}".\n\n\
@@ -426,7 +426,7 @@ Please check your image paths in your annonations.csv file and update them if ne
                 plt.subplot((chunks // num_cols), num_cols, counter)
                 patch_path = annots2review.iloc[image_idx][self.patch_paths_col]
                 try:
-                    img = Image.open(patch_path)
+                    img = open_image(patch_path)
                 except FileNotFoundError as e:
                     e.add_note(
                         f'[ERROR] File could not be found: "{patch_path}".\n\n\
@@ -536,7 +536,7 @@ Please check your image paths and update them if necessary.'
             plt.subplot(int(num_samples / 2.0), 3, i + 1)
             patch_path = annot2plot.iloc[i][self.patch_paths_col]
             try:
-                img = Image.open(patch_path)
+                img = open_image(patch_path)
             except FileNotFoundError:
                 raise FileNotFoundError(
                     f'[ERROR] File could not be found: "{patch_path}".\n\n\
