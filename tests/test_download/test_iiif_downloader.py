@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,11 @@ from piffle.utils import format_manifest
 from PIL import Image
 
 from mapreader import IIIFDownloader
+from mapreader.download.iiif_downloader import (
+    DEFAULT_TILE_SIZE,
+    get_image_api_version,
+    get_tile_size,
+)
 
 
 @pytest.fixture(scope="function")
@@ -324,3 +330,224 @@ def test_save_map_unknown_class_error(tmp_path, mock_download_image, mock_get_ma
             iiif_version=2,
             path_save=tmp_path,
         )
+
+
+# --- download_image: tile URLs use the size keyword of the image service's version ---
+
+IMAGE_URL = "https://example.org/iiif/image"
+
+INFO_JSON_V3 = {
+    "@context": "http://iiif.io/api/image/3/context.json",
+    "id": IMAGE_URL,
+    "type": "ImageService3",
+    "protocol": "http://iiif.io/api/image",
+    "profile": "level1",
+    "width": 20,
+    "height": 10,
+    "tiles": [{"width": 10, "scaleFactors": [1]}],
+}
+
+INFO_JSON_V2 = {
+    "@context": "http://iiif.io/api/image/2/context.json",
+    "@id": IMAGE_URL,
+    "protocol": "http://iiif.io/api/image",
+    "profile": ["http://iiif.io/api/image/2/level1.json"],
+    "width": 20,
+    "height": 10,
+    "tiles": [{"width": 10, "scaleFactors": [1]}],
+}
+
+
+class FakeAnnotation:
+    def get_image_url(self):
+        return IMAGE_URL
+
+
+@pytest.fixture
+def mock_image_requests(monkeypatch):
+    """Serve `info_json` for the image service and record every tile request."""
+    import mapreader.download.iiif_downloader as iiif_downloader_module
+
+    state = {"info_json": None, "tile_urls": []}
+
+    def mock_get_manifest(url):
+        assert url == IMAGE_URL
+        return json.loads(json.dumps(state["info_json"]), object_hook=format_manifest)
+
+    class FakeResponse:
+        def __init__(self, content):
+            self.content = content
+
+        def raise_for_status(self):
+            pass
+
+    def mock_requests_get(url, *args, **kwargs):
+        state["tile_urls"].append(url)
+        # Serve a tile of exactly the requested region size, like a real server
+        region = url.removeprefix(f"{IMAGE_URL}/").split("/")[0]
+        x, y, w, h = (int(v) for v in region.split(","))
+        assert x >= 0 and y >= 0 and w > 0 and h > 0, f"invalid region {region}"
+        tile = io.BytesIO()
+        Image.new("RGB", (w, h), color=(200, 100, 50)).save(tile, format="PNG")
+        return FakeResponse(tile.getvalue())
+
+    def mock_load_manifest(path):
+        # piffle tries to open the id as a local file first. On Windows,
+        # opening a URL raises OSError (EINVAL) instead of FileNotFoundError.
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(piffle.load_iiif, "load_manifest", mock_load_manifest)
+    monkeypatch.setattr(piffle.load_iiif, "get_manifest", mock_get_manifest)
+    monkeypatch.setattr(iiif_downloader_module.requests, "get", mock_requests_get)
+    return state
+
+
+@pytest.mark.parametrize(
+    "info_json,iiif_version,size",
+    [
+        (INFO_JSON_V3, 3, "max"),
+        (INFO_JSON_V2, 2, "full"),
+        # the version passed in is only a fallback: the image service decides
+        (INFO_JSON_V2, 3, "full"),
+        (INFO_JSON_V3, 2, "max"),
+    ],
+)
+def test_download_image_size_keyword(
+    mock_image_requests, info_json, iiif_version, size
+):
+    mock_image_requests["info_json"] = info_json
+    downloader = IIIFDownloader([])
+    image = downloader.download_image(iiif_version, FakeAnnotation())
+
+    assert image.size == (20, 10)
+    urls = mock_image_requests["tile_urls"]
+    assert urls
+    assert all(url.startswith(f"{IMAGE_URL}/") for url in urls)
+    assert all(url.endswith(f"/{size}/0/default.jpg") for url in urls)
+    assert f"{IMAGE_URL}/0,0,10,10/{size}/0/default.jpg" in urls
+
+
+@pytest.mark.parametrize(
+    "info,expected",
+    [
+        ({"context": "http://iiif.io/api/image/3/context.json"}, 3),
+        ({"context": "http://iiif.io/api/image/2/context.json"}, 2),
+        (
+            {
+                "context": [
+                    "http://example.org/extension/context.json",
+                    "http://iiif.io/api/image/3/context.json",
+                ]
+            },
+            3,
+        ),
+        ({"type": "ImageService3"}, 3),
+        ({"type": "ImageService2"}, 2),
+        ({"profile": ["http://iiif.io/api/image/2/level2.json", {}]}, 2),
+        ({"@context": "http://iiif.io/api/image/2/context.json"}, 2),
+    ],
+)
+def test_get_image_api_version(info, expected):
+    assert get_image_api_version(info) == expected
+
+
+def test_get_image_api_version_default():
+    assert get_image_api_version({}, default="2") == 2
+    assert get_image_api_version({}, default=3) == 3
+    with pytest.raises(ValueError, match="IIIF Image API version"):
+        get_image_api_version({})
+    with pytest.raises(ValueError, match="IIIF Image API version"):
+        get_image_api_version({}, default="infer")
+
+
+def _regions(urls):
+    return [url.removeprefix(f"{IMAGE_URL}/").split("/")[0] for url in urls]
+
+
+@pytest.mark.parametrize(
+    "width,height,tiles,expected_regions",
+    [
+        # smaller than one tile in both directions (#704)
+        (300, 200, [{"width": 512}], ["0,0,300,200"]),
+        # narrower than one tile, taller than one tile
+        (300, 700, [{"width": 512}], ["0,0,300,512", "0,512,300,188"]),
+        # non-square tiles, edge tiles cut down to fit
+        (
+            25,
+            15,
+            [{"width": 10, "height": 8}],
+            [
+                "0,0,10,8",
+                "0,8,10,7",
+                "10,0,10,8",
+                "10,8,10,7",
+                "20,0,5,8",
+                "20,8,5,7",
+            ],
+        ),
+        # exact multiple of the tile size: no duplicate edge tiles
+        (20, 10, [{"width": 10}], ["0,0,10,10", "10,0,10,10"]),
+    ],
+)
+def test_download_image_tile_regions(
+    mock_image_requests, width, height, tiles, expected_regions
+):
+    mock_image_requests["info_json"] = {
+        **INFO_JSON_V3,
+        "width": width,
+        "height": height,
+        "tiles": tiles,
+    }
+    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+
+    assert _regions(mock_image_requests["tile_urls"]) == expected_regions
+    assert image.size == (width, height)
+    # every pixel was covered by a tile (nothing left black)
+    assert image.getextrema() == ((200, 200), (100, 100), (50, 50))
+
+
+@pytest.mark.parametrize("tiles", [None, []])
+def test_download_image_no_tiles(mock_image_requests, tiles):
+    # #705: `tiles` is optional in info.json
+    info_json = {**INFO_JSON_V3, "width": 1500, "height": 600}
+    if tiles is None:
+        info_json.pop("tiles")
+    else:
+        info_json["tiles"] = tiles
+    mock_image_requests["info_json"] = info_json
+
+    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+
+    assert image.size == (1500, 600)
+    assert _regions(mock_image_requests["tile_urls"]) == [
+        f"0,0,{DEFAULT_TILE_SIZE},600",
+        f"{DEFAULT_TILE_SIZE},0,{1500 - DEFAULT_TILE_SIZE},600",
+    ]
+
+
+class FakeImageInfo:
+    def __init__(self, tiles=None, maxWidth=None, maxHeight=None, maxArea=None):
+        self.tiles = tiles
+        self.maxWidth = maxWidth
+        self.maxHeight = maxHeight
+        self.maxArea = maxArea
+
+
+@pytest.mark.parametrize(
+    "info,expected",
+    [
+        (FakeImageInfo(tiles=[{"width": 256}]), (256, 256)),
+        (FakeImageInfo(tiles=[{"width": 256, "height": 128}]), (256, 128)),
+        (FakeImageInfo(), (DEFAULT_TILE_SIZE, DEFAULT_TILE_SIZE)),
+        (FakeImageInfo(tiles=[]), (DEFAULT_TILE_SIZE, DEFAULT_TILE_SIZE)),
+        # maxWidth alone also limits the height (IIIF spec)
+        (FakeImageInfo(maxWidth=400), (400, 400)),
+        (FakeImageInfo(maxWidth=400, maxHeight=2000), (400, DEFAULT_TILE_SIZE)),
+        (FakeImageInfo(maxHeight=300), (DEFAULT_TILE_SIZE, 300)),
+        (FakeImageInfo(maxArea=250_000), (500, 500)),
+        # listed tiles win over the default
+        (FakeImageInfo(tiles=[{"width": 512}], maxWidth=400), (512, 512)),
+    ],
+)
+def test_get_tile_size(info, expected):
+    assert get_tile_size(info) == expected
