@@ -177,6 +177,99 @@ def test_save_georeferenced_map_from_str(
     }
 
 
+def _rotated_annotation(width, height, polygon, to_lonlat):
+    """A synthetic georeference annotation whose affine transform is rotated."""
+    resource_coords = [[0, 0], [width, 0], [0, height]]
+    return {
+        "id": "https://annotations.allmaps.org/maps/rotated",
+        "type": "Annotation",
+        "@context": [
+            "http://iiif.io/api/extension/georef/1/context.json",
+            "http://iiif.io/api/presentation/3/context.json",
+        ],
+        "motivation": "georeferencing",
+        "target": {
+            "type": "SpecificResource",
+            "source": {
+                "id": "https://example.org/iiif/rotated",
+                "type": "ImageService3",
+                "height": height,
+                "width": width,
+            },
+            "selector": {
+                "type": "SvgSelector",
+                "value": f'<svg width="{width}" height="{height}"><polygon points="{" ".join(f"{x},{y}" for x, y in polygon)}" /></svg>',
+            },
+        },
+        "body": {
+            "type": "FeatureCollection",
+            "transformation": {"type": "polynomial", "options": {"order": 1}},
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"resourceCoords": [col, row]},
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": list(to_lonlat(col, row)),
+                    },
+                }
+                for col, row in resource_coords
+            ],
+        },
+    }
+
+
+def test_save_georeferenced_map_rotated_transform(tmp_path, monkeypatch):
+    # Regression test: the masked tiff was all zeros when the affine transform
+    # was rotated (i.e. not north-up)
+    width, height = 100, 80
+    polygon = [(20, 10), (80, 10), (80, 70), (20, 70)]  # (col, row)
+
+    def to_lonlat(col, row):
+        # rotated and flipped, like a scan stored upside down and at an angle
+        return 5 - 0.0008 * col + 0.0003 * row, 52 + 0.0003 * col + 0.0008 * row
+
+    annotation = _rotated_annotation(width, height, polygon, to_lonlat)
+
+    page = {
+        "type": "AnnotationPage",
+        "@context": "http://www.w3.org/ns/anno.jsonld",
+        "items": [annotation],
+    }
+
+    def mock_get_manifest(url):
+        return json.loads(json.dumps(page), object_hook=format_manifest)
+
+    def mock_download_image(self, *args, **kwargs):
+        return Image.new("RGB", (width, height), color=(200, 100, 50))
+
+    monkeypatch.setattr(piffle.load_iiif, "get_manifest", mock_get_manifest)
+    monkeypatch.setattr(IIIFDownloader, "download_image", mock_download_image)
+
+    downloader = IIIFDownloader(
+        "rotated.json", iiif_versions=3, iiif_uris="https://example.org/rotated"
+    )
+    downloader.save_georeferenced_maps(path_save=tmp_path)
+
+    with rasterio.open(tmp_path / "rotated.tif") as src:
+        affine = src.transform
+        assert affine.b != 0 and affine.d != 0  # really rotated
+        assert src.read().min() > 0
+
+    with rasterio.open(tmp_path / "rotated_masked.tif") as src:
+        assert src.transform == affine
+        assert src.crs.to_epsg() == 4326
+        masked = src.read()
+
+    assert masked.shape == (3, height, width)
+    inside = masked.any(axis=0)
+    # map content inside the polygon, zeros outside
+    assert inside[10:70, 20:80].all()
+    assert not inside[:10].any() and not inside[71:].any()
+    assert not inside[:, :20].any() and not inside[:, 81:].any()
+    assert (masked[:, 40, 50] == [200, 100, 50]).all()
+
+
 # def test_save_georeferenced_map_value_error(
 #     tmp_path, mock_get_manifest, mock_download_image
 # ):

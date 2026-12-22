@@ -8,7 +8,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
-import rasterio.mask
+import rasterio.features
 import requests
 from bs4 import BeautifulSoup
 from piffle.iiif_dataclasses.presentation2 import IIIFPresentation2
@@ -22,6 +22,35 @@ from rasterio import transform
 from rasterio.plot import reshape_as_raster
 from shapely import Polygon
 from tqdm.auto import tqdm
+
+
+def _mask_to_image_polygon(image_array: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Set all pixels outside a polygon to zero, working in image coordinates.
+
+    Masking in image (col, row) coordinates works for any affine transform.
+    Masking in map coordinates with ``rasterio.mask.mask`` does not: it masks
+    every pixel when the transform is rotated (i.e. not north-up).
+
+    Parameters
+    ----------
+    image_array : np.ndarray
+        The image as a (bands, row, col) array.
+    points : np.ndarray
+        The polygon as (col, row) image coordinates, e.g. the points of an
+        annotation's SVG selector.
+
+    Returns
+    -------
+    np.ndarray
+        A copy of ``image_array`` with all pixels outside the polygon set to zero.
+    """
+    inside = rasterio.features.geometry_mask(
+        [Polygon(points)],
+        out_shape=image_array.shape[-2:],
+        transform=transform.Affine.identity(),
+        invert=True,
+    )
+    return image_array * inside
 
 
 class IIIFDownloader:
@@ -213,55 +242,30 @@ class IIIFDownloader:
                 ]
             )  # points are x, y (i.e col, row)
 
-            # Apply affine transform to annotation bounds
-            t = transform.AffineTransformer(affine)
-            x1, y1 = t.xy(*points[1][::-1])  # input as row, col (i.e y, x)
-            x0, y0 = t.xy(*points[0][::-1])
-            x2, y2 = t.xy(*points[2][::-1])
-            x3, y3 = t.xy(*points[3][::-1])
-
             # Save tiff
-            height, width, channels = image.height, image.width, len(image.getbands())
+            array = reshape_as_raster(image)  # (row, col, bands) to (bands, row, col)
+            channels, height, width = array.shape
+            profile = {
+                "driver": "GTiff",
+                "height": height,
+                "width": width,
+                "count": channels,
+                "transform": affine,
+                "dtype": "uint8",
+                "nodata": 0,
+                "crs": "WGS84",
+            }
 
-            with rasterio.open(
-                f"{path_save}/{fname}.tif",
-                "w",
-                driver="GTiff",
-                height=height,
-                width=width,
-                count=channels,
-                transform=affine,
-                dtype="uint8",
-                nodata=0,
-                crs="WGS84",
-            ) as dst:
-                array = reshape_as_raster(
-                    image
-                )  # (row, col, bands) to (bands, row, col)
+            with rasterio.open(f"{path_save}/{fname}.tif", "w", **profile) as dst:
                 dst.write(array)
 
             # Mask tiff to annotation bounds
-            tiff_image = rasterio.open(f"{path_save}/{fname}.tif")
-
-            polygon = Polygon([(x0, y0), (x1, y1), (x2, y2), (x3, y3)])
-            masked_image, out_transform = rasterio.mask.mask(
-                tiff_image, [polygon], crop=False
-            )
-            out_meta = tiff_image.meta.copy()
-
-            out_meta.update(
-                {
-                    "driver": "GTiff",
-                    "height": masked_image.shape[1],
-                    "width": masked_image.shape[2],
-                    "transform": out_transform,
-                }
-            )
+            masked_array = _mask_to_image_polygon(array, points)
 
             with rasterio.open(
-                f"{path_save}/{fname}_masked.tif", "w", **out_meta
+                f"{path_save}/{fname}_masked.tif", "w", **profile
             ) as dst:
-                dst.write(masked_image)
+                dst.write(masked_array)
 
             metadata_dict = {
                 "name": f"{fname}_masked.tif",
