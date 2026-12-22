@@ -383,6 +383,12 @@ def mock_image_requests(monkeypatch):
         state["tile_urls"].append(url)
         return FakeResponse()
 
+    def mock_load_manifest(path):
+        # piffle tries to open the id as a local file first. On Windows,
+        # opening a URL raises OSError (EINVAL) instead of FileNotFoundError.
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(piffle.load_iiif, "load_manifest", mock_load_manifest)
     monkeypatch.setattr(piffle.load_iiif, "get_manifest", mock_get_manifest)
     monkeypatch.setattr(iiif_downloader_module.requests, "get", mock_requests_get)
     return state
