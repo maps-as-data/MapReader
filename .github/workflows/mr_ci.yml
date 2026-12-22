@@ -15,6 +15,11 @@ concurrency:
 permissions:
   contents: read
 
+# CI has no display, and the Python builds uv installs on Windows may lack a
+# usable Tk, so keep matplotlib off the Tk backend.
+env:
+  MPLBACKEND: Agg
+
 jobs:
 
   unit-tests:
