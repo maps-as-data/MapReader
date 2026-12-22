@@ -23,6 +23,84 @@ from rasterio.plot import reshape_as_raster
 from shapely import Polygon
 from tqdm.auto import tqdm
 
+# The size keyword for "the whole region at full resolution" changed between
+# IIIF Image API versions: v2 uses `full` and v3 uses `max`. Strict v3 servers
+# reject `full` with 400 Bad Request.
+IIIF_IMAGE_SIZE_KEYWORDS = {2: "full", 3: "max"}
+
+
+def _as_list(value) -> list:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def get_image_api_version(image_info, default: int | float | str | None = None) -> int:
+    """Get the IIIF Image API major version (2 or 3) of an image service.
+
+    The version is read from the image service's ``info.json``: first its
+    ``@context``, then its ``type`` (``ImageService3`` or ``ImageService2``),
+    then its ``profile``.
+
+    Parameters
+    ----------
+    image_info : object
+        The loaded image service ``info.json`` (e.g. a piffle ``Image3`` or
+        ``Image2`` object, or a dict).
+    default : int | float | str | None
+        The version to use if it cannot be read from ``image_info``.
+
+    Returns
+    -------
+    int
+        The major version of the IIIF Image API, 2 or 3.
+
+    Raises
+    ------
+    ValueError
+        If the version cannot be read from ``image_info`` and no valid
+        ``default`` is given.
+    """
+
+    def get(field):
+        if isinstance(image_info, dict):
+            return image_info.get(field, image_info.get(f"@{field}"))
+        return getattr(image_info, field, None)
+
+    for context in _as_list(get("context")):
+        if isinstance(context, str):
+            if "iiif.io/api/image/3" in context:
+                return 3
+            if "iiif.io/api/image/2" in context:
+                return 2
+
+    for type_ in _as_list(get("type")):
+        if type_ == "ImageService3":
+            return 3
+        if type_ == "ImageService2":
+            return 2
+
+    for profile in _as_list(get("profile")):
+        if isinstance(profile, str):
+            if "iiif.io/api/image/3" in profile:
+                return 3
+            if "iiif.io/api/image/2" in profile:
+                return 2
+
+    if default is not None:
+        try:
+            version = int(float(default))
+        except (TypeError, ValueError):
+            version = None
+        if version in IIIF_IMAGE_SIZE_KEYWORDS:
+            return version
+
+    raise ValueError(
+        "[ERROR] Could not identify the IIIF Image API version of the image service."
+    )
+
 
 class IIIFDownloader:
     def __init__(
@@ -418,11 +496,26 @@ class IIIFDownloader:
 
             metadata_df.to_csv(metadata_path)
 
-    def download_image(iiif, iiif_version, annot):
+    def download_image(self, iiif_version, annot):
+        """Download the full image targeted by an annotation, tile by tile.
+
+        Parameters
+        ----------
+        iiif_version : int | float | str
+            Fallback IIIF Image API version, used only if the version cannot
+            be read from the image service's ``info.json``.
+        annot : object
+            The annotation whose image should be downloaded.
+
+        Returns
+        -------
+        PIL.Image.Image
+            The downloaded image.
+        """
         image_url = annot.get_image_url()
-        image_manifest = load_iiif_image(
-            image_url, iiif_version
-        )  # TODO: method to get image version
+        image_manifest = load_iiif_image(image_url, iiif_version)
+        image_api_version = get_image_api_version(image_manifest, default=iiif_version)
+        size = IIIF_IMAGE_SIZE_KEYWORDS[image_api_version]
 
         width = image_manifest.width
         height = image_manifest.height
@@ -439,7 +532,7 @@ class IIIFDownloader:
                 if y + tile_height > height:
                     y = height - tile_height
                 response = requests.get(
-                    f"{image_url}/{x},{y},{tile_width},{tile_height}/full/0/default.jpg"
+                    f"{image_url}/{x},{y},{tile_width},{tile_height}/{size}/0/default.jpg"
                 )
                 response.raise_for_status()
 

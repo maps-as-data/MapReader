@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ from piffle.utils import format_manifest
 from PIL import Image
 
 from mapreader import IIIFDownloader
+from mapreader.download.iiif_downloader import get_image_api_version
 
 
 @pytest.fixture(scope="function")
@@ -324,3 +326,127 @@ def test_save_map_unknown_class_error(tmp_path, mock_download_image, mock_get_ma
             iiif_version=2,
             path_save=tmp_path,
         )
+
+
+# --- download_image: tile URLs use the size keyword of the image service's version ---
+
+IMAGE_URL = "https://example.org/iiif/image"
+
+INFO_JSON_V3 = {
+    "@context": "http://iiif.io/api/image/3/context.json",
+    "id": IMAGE_URL,
+    "type": "ImageService3",
+    "protocol": "http://iiif.io/api/image",
+    "profile": "level1",
+    "width": 20,
+    "height": 10,
+    "tiles": [{"width": 10, "scaleFactors": [1]}],
+}
+
+INFO_JSON_V2 = {
+    "@context": "http://iiif.io/api/image/2/context.json",
+    "@id": IMAGE_URL,
+    "protocol": "http://iiif.io/api/image",
+    "profile": ["http://iiif.io/api/image/2/level1.json"],
+    "width": 20,
+    "height": 10,
+    "tiles": [{"width": 10, "scaleFactors": [1]}],
+}
+
+
+class FakeAnnotation:
+    def get_image_url(self):
+        return IMAGE_URL
+
+
+@pytest.fixture
+def mock_image_requests(monkeypatch):
+    """Serve `info_json` for the image service and record every tile request."""
+    import mapreader.download.iiif_downloader as iiif_downloader_module
+
+    state = {"info_json": None, "tile_urls": []}
+
+    def mock_get_manifest(url):
+        assert url == IMAGE_URL
+        return json.loads(json.dumps(state["info_json"]), object_hook=format_manifest)
+
+    tile = io.BytesIO()
+    Image.new("RGB", (10, 10), color=(1, 2, 3)).save(tile, format="JPEG")
+
+    class FakeResponse:
+        content = tile.getvalue()
+
+        def raise_for_status(self):
+            pass
+
+    def mock_requests_get(url, *args, **kwargs):
+        state["tile_urls"].append(url)
+        return FakeResponse()
+
+    def mock_load_manifest(path):
+        # piffle tries to open the id as a local file first. On Windows,
+        # opening a URL raises OSError (EINVAL) instead of FileNotFoundError.
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(piffle.load_iiif, "load_manifest", mock_load_manifest)
+    monkeypatch.setattr(piffle.load_iiif, "get_manifest", mock_get_manifest)
+    monkeypatch.setattr(iiif_downloader_module.requests, "get", mock_requests_get)
+    return state
+
+
+@pytest.mark.parametrize(
+    "info_json,iiif_version,size",
+    [
+        (INFO_JSON_V3, 3, "max"),
+        (INFO_JSON_V2, 2, "full"),
+        # the version passed in is only a fallback: the image service decides
+        (INFO_JSON_V2, 3, "full"),
+        (INFO_JSON_V3, 2, "max"),
+    ],
+)
+def test_download_image_size_keyword(
+    mock_image_requests, info_json, iiif_version, size
+):
+    mock_image_requests["info_json"] = info_json
+    downloader = IIIFDownloader([])
+    image = downloader.download_image(iiif_version, FakeAnnotation())
+
+    assert image.size == (20, 10)
+    urls = mock_image_requests["tile_urls"]
+    assert urls
+    assert all(url.startswith(f"{IMAGE_URL}/") for url in urls)
+    assert all(url.endswith(f"/{size}/0/default.jpg") for url in urls)
+    assert f"{IMAGE_URL}/0,0,10,10/{size}/0/default.jpg" in urls
+
+
+@pytest.mark.parametrize(
+    "info,expected",
+    [
+        ({"context": "http://iiif.io/api/image/3/context.json"}, 3),
+        ({"context": "http://iiif.io/api/image/2/context.json"}, 2),
+        (
+            {
+                "context": [
+                    "http://example.org/extension/context.json",
+                    "http://iiif.io/api/image/3/context.json",
+                ]
+            },
+            3,
+        ),
+        ({"type": "ImageService3"}, 3),
+        ({"type": "ImageService2"}, 2),
+        ({"profile": ["http://iiif.io/api/image/2/level2.json", {}]}, 2),
+        ({"@context": "http://iiif.io/api/image/2/context.json"}, 2),
+    ],
+)
+def test_get_image_api_version(info, expected):
+    assert get_image_api_version(info) == expected
+
+
+def test_get_image_api_version_default():
+    assert get_image_api_version({}, default="2") == 2
+    assert get_image_api_version({}, default=3) == 3
+    with pytest.raises(ValueError, match="IIIF Image API version"):
+        get_image_api_version({})
+    with pytest.raises(ValueError, match="IIIF Image API version"):
+        get_image_api_version({}, default="infer")
