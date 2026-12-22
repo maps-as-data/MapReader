@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import io
 import json
 import os
@@ -9,8 +10,8 @@ import pandas as pd
 import piffle.load_iiif
 import pytest
 import rasterio
-from piffle.iiif_dataclasses.presentation2 import IIIFPresentation2
-from piffle.iiif_dataclasses.presentation3 import IIIFPresentation3
+from piffle.iiif_dataclasses.presentation2 import Annotation2, IIIFPresentation2
+from piffle.iiif_dataclasses.presentation3 import Annotation3, IIIFPresentation3
 from piffle.load_iiif import UnknownClassError, load_iiif_presentation
 from piffle.utils import format_manifest
 from PIL import Image
@@ -19,7 +20,9 @@ from mapreader import IIIFDownloader
 from mapreader.download.iiif_downloader import (
     DEFAULT_TILE_SIZE,
     get_image_api_version,
+    get_image_id,
     get_tile_size,
+    parse_svg_points,
 )
 
 
@@ -261,9 +264,7 @@ def test_save_maps_multi_canvas_manifest(
     ]
 
 
-def test_save_maps_subset_of_canvases(
-    tmp_path, mock_download_image, mock_get_manifest
-):
+def test_save_maps_subset_of_canvases(tmp_path, mock_download_image, mock_get_manifest):
     # Keep only some sheets by trimming the canvases before downloading
     manifest = load_iiif_presentation("manifest2.json", 2)
     canvases = manifest.sequences[0].canvases
@@ -358,9 +359,8 @@ INFO_JSON_V2 = {
 }
 
 
-class FakeAnnotation:
-    def get_image_url(self):
-        return IMAGE_URL
+def image_annotation(source=IMAGE_URL):
+    return Annotation3(id="a", type="Annotation", target={"source": source})
 
 
 @pytest.fixture
@@ -371,7 +371,7 @@ def mock_image_requests(monkeypatch):
     state = {"info_json": None, "tile_urls": []}
 
     def mock_get_manifest(url):
-        assert url == IMAGE_URL
+        assert url == f"{IMAGE_URL}/info.json"
         return json.loads(json.dumps(state["info_json"]), object_hook=format_manifest)
 
     class FakeResponse:
@@ -392,12 +392,11 @@ def mock_image_requests(monkeypatch):
         return FakeResponse(tile.getvalue())
 
     def mock_load_manifest(path):
-        # piffle tries to open the id as a local file first. On Windows,
-        # opening a URL raises OSError (EINVAL) instead of FileNotFoundError.
-        raise FileNotFoundError(path)
+        # What opening a URL as a local file does on Windows (#711)
+        raise OSError(errno.EINVAL, "Invalid argument", path)
 
     monkeypatch.setattr(piffle.load_iiif, "load_manifest", mock_load_manifest)
-    monkeypatch.setattr(piffle.load_iiif, "get_manifest", mock_get_manifest)
+    monkeypatch.setattr(iiif_downloader_module, "get_manifest", mock_get_manifest)
     monkeypatch.setattr(iiif_downloader_module.requests, "get", mock_requests_get)
     return state
 
@@ -417,7 +416,7 @@ def test_download_image_size_keyword(
 ):
     mock_image_requests["info_json"] = info_json
     downloader = IIIFDownloader([])
-    image = downloader.download_image(iiif_version, FakeAnnotation())
+    image = downloader.download_image(iiif_version, image_annotation())
 
     assert image.size == (20, 10)
     urls = mock_image_requests["tile_urls"]
@@ -498,7 +497,7 @@ def test_download_image_tile_regions(
         "height": height,
         "tiles": tiles,
     }
-    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+    image = IIIFDownloader([]).download_image(3, image_annotation())
 
     assert _regions(mock_image_requests["tile_urls"]) == expected_regions
     assert image.size == (width, height)
@@ -516,7 +515,7 @@ def test_download_image_no_tiles(mock_image_requests, tiles):
         info_json["tiles"] = tiles
     mock_image_requests["info_json"] = info_json
 
-    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+    image = IIIFDownloader([]).download_image(3, image_annotation())
 
     assert image.size == (1500, 600)
     assert _regions(mock_image_requests["tile_urls"]) == [
@@ -551,3 +550,128 @@ class FakeImageInfo:
 )
 def test_get_tile_size(info, expected):
     assert get_tile_size(info) == expected
+
+
+# --- valid IIIF that servers and manifests are allowed to use ---
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "/info.json"])
+def test_download_image_requests_info_json(mock_image_requests, suffix):
+    # #706: the fixture only answers at {id}/info.json
+    mock_image_requests["info_json"] = INFO_JSON_V3
+    annot = image_annotation({"id": IMAGE_URL + suffix, "type": "ImageService3"})
+    image = IIIFDownloader([]).download_image(3, annot)
+
+    assert image.size == (20, 10)
+    assert _regions(mock_image_requests["tile_urls"]) == ["0,0,10,10", "10,0,10,10"]
+
+
+@pytest.mark.parametrize("version", [3, "infer"])
+def test_init_url_windows(monkeypatch, sample_dir, version):
+    # #711: on Windows, opening a URL as a file raises OSError
+    import mapreader.download.iiif_downloader as iiif_downloader_module
+
+    def mock_load_manifest(path):
+        raise OSError(errno.EINVAL, "Invalid argument", path)
+
+    def mock_get_manifest(url):
+        with open(sample_dir / url.split("/")[-1]) as f:
+            return json.load(f, object_hook=format_manifest)
+
+    monkeypatch.setattr(piffle.load_iiif, "load_manifest", mock_load_manifest)
+    monkeypatch.setattr(iiif_downloader_module, "get_manifest", mock_get_manifest)
+
+    downloader = IIIFDownloader("https://example.org/annotation3.json", version)
+    assert isinstance(downloader.iiif[0], IIIFPresentation3)
+
+    with pytest.raises(UnknownClassError):
+        IIIFDownloader("https://example.org/annotation3.json", 2)
+    with pytest.raises(ValueError, match="not supported"):
+        IIIFDownloader("https://example.org/annotation3.json", 4)
+
+
+SERVICE_V2 = {"id": "https://example.org/v2", "type": "ImageService2"}
+SERVICE_V3 = {"id": "https://example.org/v3", "type": "ImageService3"}
+SERVICE_AUTH = {"id": "https://example.org/auth", "type": "AuthCookieService1"}
+CANVAS = "https://example.org/canvas/1"
+
+
+@pytest.mark.parametrize(
+    "service,expected",
+    [
+        (SERVICE_V2, "https://example.org/v2"),
+        ([SERVICE_V2], "https://example.org/v2"),
+        ([SERVICE_V2, SERVICE_V3], "https://example.org/v3"),
+        ([SERVICE_AUTH, SERVICE_V2], "https://example.org/v2"),
+    ],
+)
+def test_get_image_id_service(service, expected):
+    # #708: `service` can be a list
+    annot2 = Annotation2(id="a", type="oa:Annotation", resource={"service": service})
+    assert get_image_id(annot2) == expected
+
+    # #707: painting annotations target a canvas, so the image is in the body
+    body = {"id": "https://example.org/v3/full/max/0/default.jpg", "service": service}
+    for target in [
+        CANVAS,
+        {"type": "SpecificResource", "source": CANVAS},
+        {"type": "SpecificResource", "source": {"id": CANVAS, "type": "Canvas"}},
+    ]:
+        annot3 = Annotation3(
+            id="a", type="Annotation", motivation="painting", target=target, body=body
+        )
+        assert get_image_id(annot3) == expected
+
+
+@pytest.mark.parametrize("source", [IMAGE_URL, {"id": IMAGE_URL}])
+def test_get_image_id_target_source(source):
+    assert get_image_id(image_annotation(source)) == IMAGE_URL
+
+
+def test_get_image_id_error():
+    annot = Annotation3(id="a", type="Annotation", target=CANVAS, body={"id": "x.jpg"})
+    with pytest.raises(ValueError, match="Could not find a IIIF image service"):
+        get_image_id(annot)
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        "0,0 10,0 10,20",
+        "0.2,0 10.4,-0.3 9.5,20.0",
+        "0 0 10 0 10 20",
+        " 0, 0, 10, 0,\n10, 20 ",
+    ],
+)
+def test_parse_svg_points(points):
+    # #709: SVG allows decimals and any mix of commas and spaces
+    assert parse_svg_points(points).tolist() == [[0, 0], [10, 0], [10, 20]]
+
+
+def test_save_map_string_target(tmp_path, mock_download_image):
+    annot = Annotation3(
+        id="https://example.org/iiif/annotation/1",
+        type="Annotation",
+        motivation="painting",
+        target=CANVAS,
+        body={"service": [SERVICE_V3]},
+    )
+    IIIFDownloader([]).save_map(annot, path_save=tmp_path)
+
+    assert (tmp_path / "annotation.1.png").exists()
+    assert not (tmp_path / "annotation.1_masked.png").exists()
+    metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+    assert list(metadata["iiif_image_id"]) == ["https://example.org/v3"]
+
+
+def test_decimal_selector(tmp_path, mock_get_manifest, mock_download_image):
+    annot = load_iiif_presentation("annotationpage3.json", 3).items[0]
+    annot.target["selector"][
+        "value"
+    ] = '<svg><polygon points="0.4,0 5.2,0 5.2,5.1 0.4,5.1" /></svg>'
+    downloader = IIIFDownloader([])
+    downloader.save_map(annot, path_save=tmp_path)
+    downloader.save_georeferenced_map(annot, path_save=tmp_path)
+
+    assert len(list(tmp_path.glob("*_masked.png"))) == 1
+    assert len(list(tmp_path.glob("*_masked.tif"))) == 1
