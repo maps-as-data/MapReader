@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -303,6 +304,60 @@ def test_load_w_dataloaders(inputs, sample_dir):
     )
     assert classifier.labels_map == annots.labels_map
     assert isinstance(classifier.model, models.ResNet)
+
+
+def _interrupted_classifier(inputs, monkeypatch, tmp_path):
+    # train_core saves a checkpoint, then the weights change and Ctrl-C is pressed
+    monkeypatch.chdir(tmp_path)
+    annots, dataloaders = inputs
+    model = torch.nn.Sequential(
+        torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten(), torch.nn.Linear(3, 2)
+    )
+    classifier = ClassifierContainer(
+        model, labels_map=annots.labels_map, dataloaders=dataloaders
+    )
+    checkpoint_weights = copy.deepcopy(classifier.model.state_dict())
+
+    def interrupted_train_core(self, *args, **kwargs):
+        self.save(self.tmp_save_filename, force=True)
+        with torch.no_grad():
+            for param in self.model.parameters():
+                param.add_(1.0)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ClassifierContainer, "train_core", interrupted_train_core)
+    return classifier, checkpoint_weights
+
+
+def _checkpoint_files(tmp_save_filename):
+    par_name = os.path.dirname(tmp_save_filename)
+    base_name = os.path.basename(tmp_save_filename)
+    return [
+        os.path.join(par_name, fname)
+        for fname in [base_name, f"model_{base_name}", f"model_state_dict_{base_name}"]
+    ]
+
+
+def test_train_interrupted(inputs, monkeypatch, tmp_path):
+    classifier, checkpoint_weights = _interrupted_classifier(
+        inputs, monkeypatch, tmp_path
+    )
+    tmp_save_filename = classifier.tmp_save_filename
+    classifier.train(num_epochs=1)
+    for key, value in classifier.model.state_dict().items():
+        assert torch.equal(value, checkpoint_weights[key])
+    assert not any(os.path.isfile(f) for f in _checkpoint_files(tmp_save_filename))
+
+
+def test_train_interrupted_keep_checkpoint(inputs, monkeypatch, tmp_path):
+    classifier, checkpoint_weights = _interrupted_classifier(
+        inputs, monkeypatch, tmp_path
+    )
+    tmp_save_filename = classifier.tmp_save_filename
+    classifier.train(num_epochs=1, remove_after_load=False)
+    for key, value in classifier.model.state_dict().items():
+        assert torch.equal(value, checkpoint_weights[key])
+    assert all(os.path.isfile(f) for f in _checkpoint_files(tmp_save_filename))
 
 
 def test_init_load(inputs, load_classifier):
