@@ -20,9 +20,25 @@ for dir in test-results/*/; do
   [ -f "$video" ] || continue
   # The spec writes "<clip name> <seconds to trim>" once the notebook is ready.
   read -r name start < "$dir/clip.txt"
-  # Trim the loading screen and re-encode: Playwright's own VP8 is fixed at a
-  # low-ish bitrate; VP9 at crf 40 is both sharper for text and smaller.
-  ffmpeg -y -loglevel error -ss "$start" -i "$video" \
+  # Optionally, the spec lists "<from> <to>" stretches (slow cells) to play at
+  # $FAST_FORWARD× speed. Build one ffmpeg filter that trims the loading screen
+  # and splices normal and sped-up pieces back together.
+  ff="$dir/fast-forward.txt"
+  [ -f "$ff" ] || ff=/dev/null
+  filter="$(awk -v s="$start" -v f="${FAST_FORWARD:-8}" '
+    $1 > s && $2 > $1 {
+      printf "[0:v]trim=start=%s:end=%s,setpts=PTS-STARTPTS[v%d];", s, $1, n++
+      printf "[0:v]trim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s[v%d];", $1, $2, f, n++
+      s = $2
+    }
+    END {
+      printf "[0:v]trim=start=%s,setpts=PTS-STARTPTS[v%d];", s, n++
+      for (i = 0; i < n; i++) printf "[v%d]", i
+      printf "concat=n=%d:v=1:a=0[out]", n
+    }' "$ff")"
+  # Re-encode: Playwright's own VP8 is fixed at a low-ish bitrate; VP9 at
+  # crf 40 is both sharper for text and smaller.
+  ffmpeg -y -loglevel error -i "$video" -filter_complex "$filter" -map "[out]" \
     -c:v libvpx-vp9 -crf 40 -b:v 0 -row-mt 1 -an "$out_dir/$name.webm"
   echo "wrote $out_dir/$name.webm ($(du -h "$out_dir/$name.webm" | cut -f1))"
 done

@@ -50,5 +50,10 @@ but not in `/tmp` if that is a small tmpfs. Delete `.work/` to clean up.
    script if the notebook needs other data.
 2. Copy `tests/load-and-patchify.spec.ts`, change `NOTEBOOK` and the pauses.
    The output file is named after `CLIP` in the spec.
+   To skip through slow cells (a download, a long `patchify_all`), have the
+   spec write `fast-forward.txt` to its `testInfo.outputPath()`: one
+   `<from> <to>` line per stretch, in seconds since the video started (the same
+   clock as `clip.txt`). `record.sh` plays those stretches at 8× (set
+   `FAST_FORWARD` to change it). Clips without the file are only trimmed.
 3. Run `./record.sh`, then embed the clip with a `.. raw:: html` `<video>` tag
    (see `docs/source/using-mapreader/step-by-step-guide/2-load.rst`).
