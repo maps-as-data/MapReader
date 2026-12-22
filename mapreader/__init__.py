@@ -55,8 +55,15 @@ from mapreader.load import geo_utils
 
 
 # version
-from . import _version
-__version__ = _version.get_versions()["version"]
+try:
+    from ._version import __version__  # written by setuptools-scm at build time
+except ImportError:  # pragma: no cover - source tree that was never installed
+    try:
+        from importlib.metadata import version as _pkg_version
+
+        __version__ = _pkg_version("mapreader")
+    except Exception:
+        __version__ = "unknown"
 
 import mapreader
 

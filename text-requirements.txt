@@ -1,3 +1,7 @@
+# Text spotting dependencies for pip users. These mirror the `text` dependency
+# group in pyproject.toml (`uv sync --group text`, or `pip install --group text`
+# with pip >= 25.1). Install torch first, then:
+#   pip install --no-build-isolation -r text-requirements.txt
 detectron2 @ git+https://github.com/facebookresearch/detectron2.git
 DeepSolo @ git+https://github.com/maps-as-data/DeepSolo.git
 DPText-DETR @ git+https://github.com/maps-as-data/DPText-DETR.git
