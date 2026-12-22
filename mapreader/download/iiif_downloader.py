@@ -102,6 +102,57 @@ def get_image_api_version(image_info, default: int | float | str | None = None) 
     )
 
 
+# Tile size to use when an image service's info.json does not list `tiles`
+# (which is optional in IIIF Image API 2 and 3).
+DEFAULT_TILE_SIZE = 1024
+
+
+def get_tile_size(image_info) -> tuple[int, int]:
+    """Get the tile width and height to request from an image service.
+
+    Uses the first entry of the image service's ``tiles``. If ``tiles`` is
+    missing or empty, falls back to ``DEFAULT_TILE_SIZE``, made smaller if
+    needed to respect the service's ``maxWidth``, ``maxHeight`` and
+    ``maxArea``.
+
+    Parameters
+    ----------
+    image_info : object
+        The loaded image service ``info.json`` (e.g. a piffle ``Image3`` or
+        ``Image2`` object).
+
+    Returns
+    -------
+    tuple[int, int]
+        The tile width and height, in pixels.
+    """
+    tiles = getattr(image_info, "tiles", None)
+    if tiles:
+        tile = tiles[0]
+        if isinstance(tile, dict) and tile.get("width"):
+            tile_width = int(tile["width"])
+            tile_height = int(tile.get("height") or tile_width)
+            return tile_width, tile_height
+
+    tile_width = tile_height = DEFAULT_TILE_SIZE
+
+    max_width = getattr(image_info, "maxWidth", None)
+    max_height = getattr(image_info, "maxHeight", None)
+    max_area = getattr(image_info, "maxArea", None)
+    if max_width:
+        tile_width = min(tile_width, int(max_width))
+        # IIIF: if maxWidth is given without maxHeight, maxHeight = maxWidth
+        tile_height = min(tile_height, int(max_height or max_width))
+    elif max_height:
+        tile_height = min(tile_height, int(max_height))
+    if max_area:
+        side = max(1, int(max_area**0.5))
+        tile_width = min(tile_width, side)
+        tile_height = min(tile_height, side)
+
+    return tile_width, tile_height
+
+
 class IIIFDownloader:
     def __init__(
         self,
@@ -517,22 +568,19 @@ class IIIFDownloader:
         image_api_version = get_image_api_version(image_manifest, default=iiif_version)
         size = IIIF_IMAGE_SIZE_KEYWORDS[image_api_version]
 
-        width = image_manifest.width
-        height = image_manifest.height
-        tile_width = image_manifest.tiles[0]["width"]
-        tile_height = image_manifest.tiles[0].get("height", tile_width)
+        width = int(image_manifest.width)
+        height = int(image_manifest.height)
+        tile_width, tile_height = get_tile_size(image_manifest)
 
         image = Image.new("RGB", (width, height))
-        for x in np.arange(0, ((width // tile_width) + 1) * tile_width, tile_width):
-            for y in np.arange(
-                0, ((height // tile_height) + 1) * tile_height, tile_height
-            ):
-                if x + tile_width > width:
-                    x = width - tile_width
-                if y + tile_height > height:
-                    y = height - tile_height
+        # Tiles at the right and bottom edges are cut down to fit the image, so
+        # every region stays inside it (no negative offsets for small images).
+        for x in range(0, width, tile_width):
+            w = min(tile_width, width - x)
+            for y in range(0, height, tile_height):
+                h = min(tile_height, height - y)
                 response = requests.get(
-                    f"{image_url}/{x},{y},{tile_width},{tile_height}/{size}/0/default.jpg"
+                    f"{image_url}/{x},{y},{w},{h}/{size}/0/default.jpg"
                 )
                 response.raise_for_status()
 

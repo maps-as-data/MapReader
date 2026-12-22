@@ -16,7 +16,11 @@ from piffle.utils import format_manifest
 from PIL import Image
 
 from mapreader import IIIFDownloader
-from mapreader.download.iiif_downloader import get_image_api_version
+from mapreader.download.iiif_downloader import (
+    DEFAULT_TILE_SIZE,
+    get_image_api_version,
+    get_tile_size,
+)
 
 
 @pytest.fixture(scope="function")
@@ -370,18 +374,22 @@ def mock_image_requests(monkeypatch):
         assert url == IMAGE_URL
         return json.loads(json.dumps(state["info_json"]), object_hook=format_manifest)
 
-    tile = io.BytesIO()
-    Image.new("RGB", (10, 10), color=(1, 2, 3)).save(tile, format="JPEG")
-
     class FakeResponse:
-        content = tile.getvalue()
+        def __init__(self, content):
+            self.content = content
 
         def raise_for_status(self):
             pass
 
     def mock_requests_get(url, *args, **kwargs):
         state["tile_urls"].append(url)
-        return FakeResponse()
+        # Serve a tile of exactly the requested region size, like a real server
+        region = url.removeprefix(f"{IMAGE_URL}/").split("/")[0]
+        x, y, w, h = (int(v) for v in region.split(","))
+        assert x >= 0 and y >= 0 and w > 0 and h > 0, f"invalid region {region}"
+        tile = io.BytesIO()
+        Image.new("RGB", (w, h), color=(200, 100, 50)).save(tile, format="PNG")
+        return FakeResponse(tile.getvalue())
 
     def mock_load_manifest(path):
         # piffle tries to open the id as a local file first. On Windows,
@@ -450,3 +458,96 @@ def test_get_image_api_version_default():
         get_image_api_version({})
     with pytest.raises(ValueError, match="IIIF Image API version"):
         get_image_api_version({}, default="infer")
+
+
+def _regions(urls):
+    return [url.removeprefix(f"{IMAGE_URL}/").split("/")[0] for url in urls]
+
+
+@pytest.mark.parametrize(
+    "width,height,tiles,expected_regions",
+    [
+        # smaller than one tile in both directions (#704)
+        (300, 200, [{"width": 512}], ["0,0,300,200"]),
+        # narrower than one tile, taller than one tile
+        (300, 700, [{"width": 512}], ["0,0,300,512", "0,512,300,188"]),
+        # non-square tiles, edge tiles cut down to fit
+        (
+            25,
+            15,
+            [{"width": 10, "height": 8}],
+            [
+                "0,0,10,8",
+                "0,8,10,7",
+                "10,0,10,8",
+                "10,8,10,7",
+                "20,0,5,8",
+                "20,8,5,7",
+            ],
+        ),
+        # exact multiple of the tile size: no duplicate edge tiles
+        (20, 10, [{"width": 10}], ["0,0,10,10", "10,0,10,10"]),
+    ],
+)
+def test_download_image_tile_regions(
+    mock_image_requests, width, height, tiles, expected_regions
+):
+    mock_image_requests["info_json"] = {
+        **INFO_JSON_V3,
+        "width": width,
+        "height": height,
+        "tiles": tiles,
+    }
+    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+
+    assert _regions(mock_image_requests["tile_urls"]) == expected_regions
+    assert image.size == (width, height)
+    # every pixel was covered by a tile (nothing left black)
+    assert image.getextrema() == ((200, 200), (100, 100), (50, 50))
+
+
+@pytest.mark.parametrize("tiles", [None, []])
+def test_download_image_no_tiles(mock_image_requests, tiles):
+    # #705: `tiles` is optional in info.json
+    info_json = {**INFO_JSON_V3, "width": 1500, "height": 600}
+    if tiles is None:
+        info_json.pop("tiles")
+    else:
+        info_json["tiles"] = tiles
+    mock_image_requests["info_json"] = info_json
+
+    image = IIIFDownloader([]).download_image(3, FakeAnnotation())
+
+    assert image.size == (1500, 600)
+    assert _regions(mock_image_requests["tile_urls"]) == [
+        f"0,0,{DEFAULT_TILE_SIZE},600",
+        f"{DEFAULT_TILE_SIZE},0,{1500 - DEFAULT_TILE_SIZE},600",
+    ]
+
+
+class FakeImageInfo:
+    def __init__(self, tiles=None, maxWidth=None, maxHeight=None, maxArea=None):
+        self.tiles = tiles
+        self.maxWidth = maxWidth
+        self.maxHeight = maxHeight
+        self.maxArea = maxArea
+
+
+@pytest.mark.parametrize(
+    "info,expected",
+    [
+        (FakeImageInfo(tiles=[{"width": 256}]), (256, 256)),
+        (FakeImageInfo(tiles=[{"width": 256, "height": 128}]), (256, 128)),
+        (FakeImageInfo(), (DEFAULT_TILE_SIZE, DEFAULT_TILE_SIZE)),
+        (FakeImageInfo(tiles=[]), (DEFAULT_TILE_SIZE, DEFAULT_TILE_SIZE)),
+        # maxWidth alone also limits the height (IIIF spec)
+        (FakeImageInfo(maxWidth=400), (400, 400)),
+        (FakeImageInfo(maxWidth=400, maxHeight=2000), (400, DEFAULT_TILE_SIZE)),
+        (FakeImageInfo(maxHeight=300), (DEFAULT_TILE_SIZE, 300)),
+        (FakeImageInfo(maxArea=250_000), (500, 500)),
+        # listed tiles win over the default
+        (FakeImageInfo(tiles=[{"width": 512}], maxWidth=400), (512, 512)),
+    ],
+)
+def test_get_tile_size(info, expected):
+    assert get_tile_size(info) == expected
