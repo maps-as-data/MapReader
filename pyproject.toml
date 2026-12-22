@@ -48,8 +48,8 @@ dependencies = [
     "nest-asyncio>=1.5.1,<2.0.0",
     "scikit-image>=0.18.3",
     "scikit-learn>=1.0.1,<2.0.0",
-    "torch>=1.10.0,<=2.12.0",
-    "torchvision>=0.11.1,<=0.27.0",
+    "torch>=1.10.0,<=2.14.1",
+    "torchvision>=0.11.1,<=0.29.2",
     "jupyter>=1.0.0,<2.0.0",
     "ipykernel>=6.5.1,<8.0.0",
     "ipywidgets>=8.0.0,<9.0.0",
@@ -136,7 +136,7 @@ cache-keys = [
 # `uv sync`/`uv run` restore the locked CPU build; see the contributor guide
 # (add-or-update-code.rst), which also covers rebuilding the text extensions:
 #   uv pip install --torch-backend=auto --reinstall-package torch \
-#       --reinstall-package torchvision torch==2.12.0 torchvision==0.27.0
+#       --reinstall-package torchvision torch==2.14.1 torchvision==0.29.2
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"

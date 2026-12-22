@@ -39,7 +39,7 @@ To use a GPU, swap in a CUDA build after syncing (use the torch/torchvision vers
 
 .. code-block:: bash
 
-    uv pip install --torch-backend=auto --reinstall-package torch --reinstall-package torchvision torch==2.12.0 torchvision==0.27.0
+    uv pip install --torch-backend=auto --reinstall-package torch --reinstall-package torchvision torch==2.14.1 torchvision==0.29.2
 
 The text spotting packages compile their C++/CUDA extensions against whichever PyTorch is installed when they are built, so ``uv sync --group text`` with CPU PyTorch gives CPU-only extensions.
 After switching to CUDA PyTorch, rebuild them (this needs the CUDA toolkit, i.e. ``nvcc``):
