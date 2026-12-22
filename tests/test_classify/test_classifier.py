@@ -334,6 +334,23 @@ def test_initialize_optimizer(load_classifier):
     assert isinstance(classifier.optimizer, torch.optim.Adam)
 
 
+@pytest.mark.parametrize(
+    "spacing,expected",
+    [("linspace", [1e-4, 5.05e-3, 1e-2]), ("geomspace", [1e-4, 1e-3, 1e-2])],
+)
+def test_generate_layerwise_lrs_used_by_optimizer(spacing, expected):
+    model = torch.nn.Sequential(
+        torch.nn.Flatten(), torch.nn.Linear(3, 2, bias=False), torch.nn.Linear(2, 2)
+    )
+    classifier = ClassifierContainer(model, labels_map={0: "a", 1: "b"})
+    params2optimize = classifier.generate_layerwise_lrs(
+        min_lr=1e-4, max_lr=1e-2, spacing=spacing
+    )
+    classifier.initialize_optimizer(params2optimize=params2optimize)
+    lrs = [group["lr"] for group in classifier.optimizer.param_groups]
+    assert lrs == pytest.approx(expected)
+
+
 def test_initialize_scheduler(load_classifier):
     classifier = load_classifier
     classifier.initialize_optimizer()
