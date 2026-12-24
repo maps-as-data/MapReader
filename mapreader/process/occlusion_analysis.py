@@ -284,7 +284,7 @@ class OcclusionAnalyzer:
         columns = width // block_size
         rows = height // block_size
 
-        heatmap = np.zeros((columns, rows))
+        heatmap = np.zeros((rows, columns))
 
         blocks = [(row, column) for row in range(rows) for column in range(columns)]
 

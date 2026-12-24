@@ -196,6 +196,17 @@ def small_model():
     return timm.create_model("resnet18", num_classes=4)
 
 
+def test_run_occlusion_non_square(sample_dir, patch_df, small_model, tmp_path):
+    img = Image.open(f"{sample_dir}/patch-0-3045-145-3190-#map_100942121.png#.png")
+    img.crop((0, 0, 145, 100)).save(f"{tmp_path}/non_square.png")
+    patch_df["image_path"] = f"{tmp_path}/non_square.png"
+    analyzer = OcclusionAnalyzer(patch_df, small_model)
+    analyzer.add_loss_fn()
+    out = analyzer.run_occlusion("railspace", 1)
+    assert len(out) == 1
+    assert out[0].size == (145 * 3, 100)
+
+
 def test_run_occlusion_batch_size(sample_dir, patch_df, small_model):
     img_path = f"{sample_dir}/patch-0-3045-145-3190-#map_100942121.png#.png"
     patch_df["image_path"] = img_path
