@@ -1,7 +1,7 @@
 Step 1: Set up a virtual Python environment
 ===========================================
 
-The most recent version of MapReader supports Python versions 3.11-3.12.
+The most recent version of MapReader supports Python versions 3.11-3.14.
 
 Method 1: Using uv (recommended)
 --------------------------------
