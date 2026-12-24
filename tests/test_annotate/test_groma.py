@@ -926,3 +926,149 @@ def test_intro_shown_until_seen(groma):
     assert groma.settings["seen_intro"] is False
     groma.settings = {"seen_intro": True}
     assert groma.settings["seen_intro"] is True
+
+
+def make_groma(map_dfs, patch_df=None, labels=("red", "blue"), **kwargs):
+    parent_df, all_patches, tmp_path = map_dfs
+    kwargs.setdefault("username", "test")
+    return Groma(
+        patch_df=all_patches if patch_df is None else patch_df,
+        parent_df=parent_df,
+        labels=list(labels),
+        annotations_dir=f"{tmp_path}/annotations",
+        **kwargs,
+    )
+
+
+def test_resume_keeps_labels_as_written(map_dfs):
+    groma = make_groma(map_dfs, labels=["1", "None", "2"])
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0, 1], "label": 0}, [])
+    groma._on_custom_msg(None, {"kind": "label", "cells": [2], "label": 1}, [])
+
+    resumed = make_groma(map_dfs, labels=["1", "None", "2"])
+    assert resumed._view._stats["labelled"] == 3
+    assert list(resumed.get_labelled_data()["label"]) == ["1", "1", "None"]
+
+
+def test_save_keeps_annotations_of_patches_not_loaded(map_dfs):
+    patch_df = map_dfs[1]
+    groma = make_groma(map_dfs)
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0, 1, 2], "label": 0}, [])
+
+    # a later session on part of the patches only
+    part = make_groma(map_dfs, patch_df=patch_df.iloc[12:])
+    part._on_custom_msg(None, {"kind": "label", "cells": [0], "label": 1}, [])
+    saved = pd.read_csv(groma.annotations_file, index_col=0)
+    assert len(saved) == 4
+    assert saved.loc[patch_df.index[12], "label"] == "blue"
+
+
+def test_two_sessions_keep_each_others_labels(map_dfs):
+    first = make_groma(map_dfs)
+    second = make_groma(map_dfs)
+    first._on_custom_msg(None, {"kind": "label", "cells": [0, 1, 2], "label": 0}, [])
+    second._on_custom_msg(None, {"kind": "label", "cells": [5], "label": 1}, [])
+    assert len(pd.read_csv(first.annotations_file)) == 4
+
+    # a label cleared in one session is removed from the file
+    second._on_custom_msg(None, {"kind": "clear", "cells": [5]}, [])
+    first._on_custom_msg(None, {"kind": "label", "cells": [3], "label": 0}, [])
+    saved = pd.read_csv(first.annotations_file, index_col=0)
+    assert len(saved) == 4
+    assert first.patch_df.index[first._rows[5]] not in saved.index
+
+
+def test_notes_of_two_sessions_are_kept(map_dfs):
+    first = make_groma(map_dfs)
+    second = make_groma(map_dfs)
+    first._on_custom_msg(None, {"kind": "note", "cell": 0, "text": "a mill?"}, [])
+    second._on_custom_msg(None, {"kind": "flag", "cells": [4]}, [])
+    notes = pd.read_csv(first.notes_file, index_col=0)
+    assert len(notes) == 2
+
+
+def test_unreadable_annotations_file(map_dfs):
+    groma = make_groma(map_dfs)
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0, 1, 2], "label": 0}, [])
+    with open(groma.annotations_file) as f:
+        text = f.read()
+
+    # an empty file is no annotations
+    with open(groma.annotations_file, "w") as f:
+        f.write("")
+    assert make_groma(map_dfs)._view._stats["labelled"] == 0
+
+    # a damaged file is reported, not overwritten
+    with open(groma.annotations_file, "w") as f:
+        f.write(text + '"cut off,red\n')
+    with pytest.raises(ValueError, match="cannot be read"):
+        make_groma(map_dfs)
+
+
+def test_damaged_file_moved_aside_when_saving(groma):
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0], "label": 0}, [])
+    with open(groma.annotations_file, "w") as f:
+        f.write('image_id,label\n"x,red\n')
+    groma._on_custom_msg(None, {"kind": "label", "cells": [1], "label": 0}, [])
+    assert os.path.exists(groma.annotations_file + ".unreadable")
+    assert len(pd.read_csv(groma.annotations_file)) == 2
+
+
+def test_no_username_warns(map_dfs, capsys):
+    make_groma(map_dfs, username=None)
+    assert "No ``username`` given" in capsys.readouterr().out
+
+
+def test_repeated_ids(map_dfs):
+    patch_df = map_dfs[1]
+    with pytest.raises(ValueError, match="more than once"):
+        make_groma(map_dfs, patch_df=pd.concat([patch_df, patch_df.iloc[:2]]))
+
+
+def test_label_out_of_range_ignored(groma):
+    for label in (7, -5):
+        groma._on_custom_msg(None, {"kind": "label", "cells": [0], "label": label}, [])
+    assert groma._view._stats["labelled"] == 0
+    assert groma._undo == []
+
+
+def test_unusable_colleague_files(groma, map_dfs, capsys):
+    annotations = map_dfs[2] / "annotations"
+    groma._on_custom_msg(None, {"kind": "label", "cells": [0, 1], "label": 0}, [])
+    (annotations / "task_#empty#.csv").write_text("")
+    (annotations / "task_#odd#.csv").write_text("image_id,other\nx,1\n")
+    assert "Annotators:" not in groma.report()  # only one usable file
+    groma.agreement()
+    groma.review(show="disagree")
+    out = capsys.readouterr().out
+    assert out.count("Leaving out") == 2
+
+
+def test_blind_label_after_suggestion_shown(map_dfs):
+    groma = make_groma(map_dfs, retrain_every=2)
+    red, blue = left(groma), [x for x in groma.patch_df.index if x not in left(groma)]
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, red[:3]), "label": 0}, []
+    )
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[:3]), "label": 1}, []
+    )
+    assert groma._view._cell_suggestions[cells(groma, blue[3:4])[0]][0] == 1
+    groma.mode = "blind"
+    groma._on_custom_msg(
+        None, {"kind": "label", "cells": cells(groma, blue[3:4]), "label": 1}, []
+    )
+    assert groma.patch_df.loc[blue[3], "source"] == "human"
+
+    # suggestions never shown: blind
+    fresh = make_groma(map_dfs, username="other", mode="blind", retrain_every=2)
+    fresh._on_custom_msg(
+        None, {"kind": "label", "cells": cells(fresh, red[:3]), "label": 0}, []
+    )
+    fresh._on_custom_msg(
+        None, {"kind": "label", "cells": cells(fresh, blue[:3]), "label": 1}, []
+    )
+    fresh._on_custom_msg(
+        None, {"kind": "label", "cells": cells(fresh, blue[3:4]), "label": 1}, []
+    )
+    assert fresh.patch_df.loc[blue[3], "source"] == "human_blind"

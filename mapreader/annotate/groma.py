@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import traitlets
 from IPython.display import display
+from pandas.errors import EmptyDataError, ParserError
 from PIL import Image
 
 from .agreement import agreement_table
@@ -51,6 +52,8 @@ PROVENANCE_COLS = [
     "annotated_at",
 ]
 NOTE_COLS = ["flag", "note"]
+# columns of annotation and notes files that are read back as text
+TEXT_COLS = ["suggested_label", "source", "annotated_at", "flag", "note"]
 REVIEW_FILTERS = ["all", "human", "accepted", "unsure", "notes", "disagree"]
 REVIEW_PAGE = 48
 SETTINGS_DEFAULTS = {
@@ -117,6 +120,36 @@ class _GromaView(anywidget.AnyWidget):
     _focus_info = traitlets.Dict().tag(sync=True)
     _query = traitlets.Int(-1).tag(sync=True)
     _stats = traitlets.Dict().tag(sync=True)
+
+
+def _read_annotations(path: str, label_col: str) -> pd.DataFrame:
+    """
+    Reads an annotations or notes file with labels and other text kept as
+    written: pandas would otherwise read e.g. "1" as a number and "None" or
+    "NA" as missing.
+    """
+    return pd.read_csv(
+        path,
+        index_col=0,
+        dtype={col: str for col in [label_col] + TEXT_COLS},
+        keep_default_na=False,
+        na_values=[""],
+    )
+
+
+def _write_csv(df: pd.DataFrame, path: str) -> None:
+    """Writes a CSV file in one step, so that it is never left half written."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    df.to_csv(tmp)
+    os.replace(tmp, path)
+
+
+def _write_json(data, path: str) -> None:
+    """Writes a JSON file in one step, so that it is never left half written."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
 
 
 class Report(str):
@@ -251,6 +284,12 @@ class Groma:
         self._view = _GromaView()
 
         patch_df = self._load_df(patch_df, "patch_df")
+        repeated = patch_df.index[patch_df.index.duplicated()]
+        if len(repeated):
+            raise ValueError(
+                f"[ERROR] {len(repeated)} image IDs appear more than once in your patch "
+                f"DataFrame, e.g. {repeated[0]}. Each patch needs its own ID."
+            )
         for col in [patch_paths_col, "parent_id", "pixel_bounds"]:
             if col not in patch_df.columns:
                 raise ValueError(
@@ -290,6 +329,11 @@ class Groma:
         self.context_links = CONTEXT_LINKS if context_links is None else context_links
 
         if not username:
+            print(
+                "[WARNING] No ``username`` given, so your annotations are saved under a "
+                "random name and will not be loaded again next time. Pass e.g. "
+                '``username="your_name"`` to carry on where you stop.'
+            )
             username = "".join(
                 [random.choice(string.ascii_letters + string.digits) for n in range(30)]
             )
@@ -313,6 +357,13 @@ class Groma:
         self._thumbs = {}
         self._review_state = None
         self._review_rows = np.array([], dtype=int)
+        # patches changed in this session: only their rows are written to files
+        self._touched = set()
+        # files read or written, with the size and time they had: {path: (key, df)}
+        self._files = {}
+        self._warned = set()
+        # patches whose suggestions have been shown (in this session)
+        self._suggestion_shown = np.zeros(len(patch_df), dtype=bool)
 
         if os.path.exists(self.annotations_file):
             print("[INFO] Loading existing patch annotations.")
@@ -511,8 +562,7 @@ class Groma:
         """Saves settings changed in the settings panel and applies label colours."""
         settings = change["new"]
         os.makedirs(os.path.dirname(self._settings_file()), exist_ok=True)
-        with open(self._settings_file(), "w") as f:
-            json.dump(settings, f, indent=2)
+        _write_json(settings, self._settings_file())
         colours = [
             settings["colours"].get(label, self._view.colours[i])
             for i, label in enumerate(self.labels)
@@ -544,15 +594,22 @@ class Groma:
 
     def _load_annotations(self, labels: list) -> None:
         """Loads existing annotations (and their provenance) from file."""
-        existing = pd.read_csv(self.annotations_file, index_col=0)
-        existing = existing[existing.index.isin(self.patch_df.index)]
+        existing = self._read_own_file(self.annotations_file)
+        if existing is None or self.label_col not in existing.columns:
+            return
+        existing = existing[
+            existing.index.isin(self.patch_df.index) & existing[self.label_col].notna()
+        ]
 
-        unknown = set(existing[self.label_col]) - set(labels)
+        # labels are read as text; match them to ``labels`` (which may be numbers)
+        by_text = {str(label): label for label in labels}
+        unknown = set(existing[self.label_col]) - set(by_text)
         if unknown:
             print(
                 f"[WARNING] Skipping annotations with labels not in ``labels``: {sorted(unknown)}."
             )
-            existing = existing[existing[self.label_col].isin(labels)]
+            existing = existing[existing[self.label_col].isin(list(by_text))]
+        existing[self.label_col] = existing[self.label_col].map(by_text)
 
         self.patch_df.loc[existing.index, self.label_col] = existing[self.label_col]
         for col in PROVENANCE_COLS:
@@ -565,7 +622,9 @@ class Groma:
 
     def _load_notes(self) -> None:
         """Loads existing notes and "unsure" flags from file."""
-        existing = pd.read_csv(self.notes_file, index_col=0)
+        existing = self._read_own_file(self.notes_file)
+        if existing is None:
+            return
         existing = existing[existing.index.isin(self.patch_df.index)]
         for col in NOTE_COLS:
             if col in existing.columns:
@@ -574,9 +633,73 @@ class Groma:
                 )
 
     def _save_notes(self) -> None:
-        os.makedirs(self.annotations_dir, exist_ok=True)
         has_notes = self.patch_df[NOTE_COLS].notna().any(axis=1)
-        self.patch_df.loc[has_notes, ["parent_id"] + NOTE_COLS].to_csv(self.notes_file)
+        self._save_rows(
+            self.notes_file, self.patch_df.loc[has_notes, ["parent_id"] + NOTE_COLS]
+        )
+
+    def _read_own_file(self, path: str) -> pd.DataFrame | None:
+        """Reads one of this annotator's files when Groma starts (None if empty)."""
+        try:
+            return _read_annotations(path, self.label_col)
+        except EmptyDataError:
+            return None
+        except (ParserError, UnicodeDecodeError, ValueError) as err:
+            raise ValueError(
+                f"[ERROR] {path} cannot be read ({err}). Repair it or move it "
+                "elsewhere, then open Groma again."
+            ) from err
+
+    @staticmethod
+    def _file_key(path: str) -> tuple | None:
+        try:
+            stat = os.stat(path)
+        except OSError:
+            return None
+        return stat.st_mtime_ns, stat.st_size
+
+    def _rows_on_disk(self, path: str) -> pd.DataFrame | None:
+        """
+        The rows of one of this annotator's files as it is now, or None if it
+        is missing or empty. A file that cannot be read is moved aside (with
+        a warning) so that nothing in it is lost.
+        """
+        key = self._file_key(path)
+        if key is None:
+            return None
+        if path in self._files and self._files[path][0] == key:
+            return self._files[path][1]
+        try:
+            rows = _read_annotations(path, self.label_col)
+        except EmptyDataError:
+            return None
+        except (ParserError, UnicodeDecodeError, ValueError) as err:
+            aside = f"{path}.unreadable"
+            os.replace(path, aside)
+            print(f"[WARNING] {path} could not be read ({err}); moved it to {aside}.")
+            return None
+        return rows
+
+    def _save_rows(self, path: str, rows: pd.DataFrame) -> None:
+        """
+        Saves the rows of the patches changed in this session to one of this
+        annotator's files, keeping all other rows in it as they are: those of
+        patches not loaded now (e.g. other maps) and those saved meanwhile by
+        another session of the same annotator.
+        """
+        os.makedirs(self.annotations_dir, exist_ok=True)
+        on_disk = self._rows_on_disk(path)
+        if on_disk is not None:
+            kept = on_disk[~on_disk.index.isin(self._touched)]
+            mine = rows[rows.index.isin(self._touched)]
+            if kept.empty:
+                rows = mine
+            elif not mine.empty:
+                rows = pd.concat([kept, mine])
+            else:
+                rows = kept
+        _write_csv(rows, path)
+        self._files[path] = (self._file_key(path), rows)
 
     def _load_codebook(
         self, codebook: dict | str | pathlib.Path | None, labels: list
@@ -624,8 +747,7 @@ class Groma:
 
     def _save_codebook(self) -> None:
         os.makedirs(self.annotations_dir, exist_ok=True)
-        with open(self.codebook_file, "w") as f:
-            json.dump(self.codebook, f, indent=2)
+        _write_json(self.codebook, self.codebook_file)
 
     def _thumb(self, row: int, size: int = 64) -> str:
         """Returns a small image of a patch as a data URL."""
@@ -693,8 +815,11 @@ class Groma:
             if parent_id in parent_index:
                 path = self.parent_df.loc[parent_index == parent_id, "image_path"]
                 if os.path.exists(path.iloc[0]):
-                    img = Image.open(path.iloc[0]).convert("RGB")
+                    img = Image.open(path.iloc[0])
                     size = img.size
+                    # JPEGs can be decoded at a fraction of their size
+                    img.draft("RGB", (self.overview_size, self.overview_size))
+                    img = img.convert("RGB")
 
         scale = min(1, self.overview_size / max(size))
         small = (max(1, round(size[0] * scale)), max(1, round(size[1] * scale)))
@@ -771,6 +896,7 @@ class Groma:
                 self._view._cell_suggestions = [[-1, 0.0]] * len(self._rows)
             else:
                 label_idx, confidence = suggestions
+                self._suggestion_shown[self._rows] = True
                 self._view._cell_suggestions = [
                     [int(label_idx[row]), round(float(confidence[row]), 3)]
                     for row in self._rows
@@ -822,6 +948,8 @@ class Groma:
             rows = self._rows[cells] if cells else np.array([], dtype=int)
 
         if kind == "label":
+            if not 0 <= int(content.get("label", -1)) < len(self.labels):
+                return
             self._set_labels(rows, int(content["label"]))
         elif kind == "clear":
             self._set_labels(rows, -1)
@@ -872,8 +1000,13 @@ class Groma:
             suggestions = self.augur.suggest() if self.augur is not None else None
             if accepted:
                 source = "accepted"
+            elif self.mode == "blind":
+                # "human" if the suggestion was shown before, even if hidden now
+                source = np.where(
+                    self._suggestion_shown[rows], "human", "human_blind"
+                ).tolist()
             else:
-                source = "human_blind" if self.mode == "blind" else "human"
+                source = "human"
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             self.patch_df.loc[ids, self.label_col] = [self.labels[k] for k in label]
             self.patch_df.loc[ids, "source"] = source
@@ -895,6 +1028,7 @@ class Groma:
         """Saves the state of patches so that the next change can be undone."""
         cols = [self.label_col] + PROVENANCE_COLS + ["flag"]
         ids = self.patch_df.index[rows]
+        self._touched.update(ids)
         self._undo.append(
             (rows, self._y[rows].copy(), self.patch_df.loc[ids, cols].copy())
         )
@@ -915,6 +1049,7 @@ class Groma:
         if not 0 <= cell < len(self._rows):
             return
         row = self._rows[cell]
+        self._touched.add(self.patch_df.index[row])
         self.patch_df.loc[self.patch_df.index[row], "note"] = text.strip() or None
         self._save_notes()
         if self.auto_save and self._y[row] >= 0:
@@ -1112,8 +1247,7 @@ class Groma:
             self._view._focus_info = info
 
     def _auto_save(self) -> None:
-        os.makedirs(self.annotations_dir, exist_ok=True)
-        self.get_labelled_data(sort=True).to_csv(self.annotations_file)
+        self._save_rows(self.annotations_file, self.get_labelled_data(sort=True))
 
     def annotate(self) -> None:
         """Displays the annotator."""
@@ -1369,11 +1503,22 @@ class Groma:
             )
             self._blind_sample = rng.permutation(sample)
             os.makedirs(self.annotations_dir, exist_ok=True)
-            pd.DataFrame(
-                {"parent_id": self.patch_df["parent_id"].iloc[self._blind_sample]},
-                index=self.patch_df.index[self._blind_sample],
-            ).to_csv(self.blind_sample_file)
+            _write_csv(
+                pd.DataFrame(
+                    {"parent_id": self.patch_df["parent_id"].iloc[self._blind_sample]},
+                    index=self.patch_df.index[self._blind_sample],
+                ),
+                self.blind_sample_file,
+            )
             print(f"[INFO] Drew a blind sample of {n} patches.")
+            seen = int(self._suggestion_shown[self._blind_sample].sum())
+            if seen:
+                print(
+                    f"[WARNING] Suggestions for {seen} of these patches have been shown "
+                    'already, so their labels will be recorded as "human", not '
+                    '"human_blind". For a fully blind sample, draw it before '
+                    "labelling with suggestions."
+                )
         self.mode = "blind"
         self._push_stats()
         return list(self.patch_df.index[self._blind_sample])
@@ -1533,7 +1678,9 @@ class Groma:
             name = os.path.basename(path)[len(prefix) : -len("#.csv")]
             if name == self.username:
                 continue
-            other = pd.read_csv(path, index_col=0)
+            other = self._colleague_file(path)
+            if other is None:
+                continue
             if "source" in other.columns and not include_accepted:
                 # files from the old Annotator have no source: all by hand
                 other = other[other["source"] != "accepted"]
@@ -1542,9 +1689,37 @@ class Groma:
         mine = self.get_labelled_data()
         if not include_accepted:
             mine = mine[mine["source"] != "accepted"]
-        columns[self.username] = mine[self.label_col]
+        # others' labels are read as text
+        columns[self.username] = mine[self.label_col].astype(str)
         table = pd.DataFrame(columns)
         return table[table.index.isin(self.patch_df.index)]
+
+    def _colleague_file(self, path: str) -> pd.DataFrame | None:
+        """
+        Reads another annotator's file (again only if it changed), or warns
+        once and returns None if it cannot be used.
+        """
+        key = self._file_key(path)
+        if key is None:
+            return None
+        if path in self._files and self._files[path][0] == key:
+            return self._files[path][1]
+        other, problem = None, None
+        try:
+            other = _read_annotations(path, self.label_col)
+            if self.label_col not in other.columns:
+                problem = f"it has no ``{self.label_col}`` column"
+        except EmptyDataError:
+            problem = "it is empty"
+        except (ParserError, UnicodeDecodeError, ValueError) as err:
+            problem = str(err)
+        if problem is not None:
+            other = None
+            if (path, key) not in self._warned:
+                self._warned.add((path, key))
+                print(f"[WARNING] Leaving out {path}: {problem}.")
+        self._files[path] = (key, other)
+        return other
 
     def agreement(self, include_accepted: bool = False) -> pd.DataFrame:
         """
