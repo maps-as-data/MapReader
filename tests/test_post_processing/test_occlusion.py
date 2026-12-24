@@ -4,6 +4,7 @@ import os
 import pathlib
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 import pytest
 import timm
@@ -187,3 +188,23 @@ def test_run_occlusion_no_patches_error(patch_df, model):
     analyzer.add_loss_fn()
     with pytest.raises(ValueError, match="No patches with label"):
         analyzer.run_occlusion("fake", 2)
+
+
+@pytest.fixture
+def small_model():
+    # untrained, so nothing is downloaded
+    return timm.create_model("resnet18", num_classes=4)
+
+
+def test_run_occlusion_batch_size(sample_dir, patch_df, small_model):
+    img_path = f"{sample_dir}/patch-0-3045-145-3190-#map_100942121.png#.png"
+    patch_df["image_path"] = img_path
+    analyzer = OcclusionAnalyzer(patch_df, small_model)
+    analyzer.add_loss_fn()
+    np.random.seed(0)
+    out_1 = analyzer.run_occlusion("railspace", 1, batch_size=1)
+    np.random.seed(0)
+    out_16 = analyzer.run_occlusion("railspace", 1, batch_size=16)
+    # batching can change the last decimals of the losses, but not the heatmap
+    diff = np.array(out_1[0]).astype(int) - np.array(out_16[0]).astype(int)
+    assert (diff != 0).mean() < 0.01
