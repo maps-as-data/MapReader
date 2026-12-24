@@ -1,7 +1,7 @@
 Step 1: Set up a virtual Python environment
 ===========================================
 
-The most recent version of MapReader supports Python versions 3.10-3.12.
+The most recent version of MapReader supports Python versions 3.11-3.12.
 
 Method 1: Using uv (recommended)
 --------------------------------
@@ -85,7 +85,7 @@ You can also use Python's built-in ``venv`` module, if you already have Python i
 
       python3 --version
 
-   If this returns a version below 3.10, you will need to download an updated Python version from `here <https://www.python.org/downloads/>`__.
+   If this returns a version below 3.11, you will need to download an updated Python version from `here <https://www.python.org/downloads/>`__.
 
 -  Create a new virtual Python environment for ``mapreader`` (you can call this whatever you like, we use ``.venv``, a common convention that keeps the folder hidden and out of the way):
 
