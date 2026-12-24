@@ -31,6 +31,7 @@ setuptools.setup(
         "matplotlib>=3.5.0,<4.0.0",
         "numpy>=1.21.5,<3.0.0",
         "pandas>=2.0.0,<3.0.0",
+        "Pillow>=13.0.0",
         "pyproj>=3.2.0,<4.0.0",
         "azure-storage-blob>=12.9.0,<13.0.0",
         "aiohttp>=3.8.1,<4.0.0",
