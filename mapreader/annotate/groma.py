@@ -10,6 +10,7 @@ import pathlib
 import random
 import re
 import string
+import time
 from ast import literal_eval
 from datetime import datetime, timezone
 
@@ -261,6 +262,8 @@ class Groma:
 
     #: Hand-checked suggestions needed before bulk accept stops warning.
     min_checked = 20
+    #: seconds after which a IIIF image that could not be read is tried again
+    iiif_retry = 60
 
     def __init__(
         self,
@@ -383,6 +386,7 @@ class Groma:
         self._warned = set()
         # patches whose suggestions have been shown (in this session)
         self._suggestion_shown = np.zeros(len(patch_df), dtype=bool)
+        self._iiif_failed = {}
 
         if os.path.exists(self.annotations_file):
             print("[INFO] Loading existing patch annotations.")
@@ -1024,7 +1028,10 @@ class Groma:
 
     def _iiif_image(self, parent_id: str) -> IIIFImage | None:
         """Returns the IIIF image of a parent, if it has an ``iiif_service``."""
-        if parent_id in self._iiif:
+        failed = self._iiif_failed.get(parent_id)
+        if parent_id in self._iiif and (
+            failed is None or time.monotonic() - failed < self.iiif_retry
+        ):
             return self._iiif[parent_id]
         parent = self._parent_row(parent_id)
         service = None if parent is None else parent.get("iiif_service")
@@ -1032,11 +1039,14 @@ class Groma:
         if isinstance(service, str) and service.startswith("http"):
             try:
                 iiif = IIIFImage(service)
+                self._iiif_failed.pop(parent_id, None)
             except Exception as err:
-                print(
-                    f"[WARNING] Could not read the IIIF image of {parent_id} ({err}); "
-                    "showing it without tiles."
-                )
+                if failed is None:
+                    print(
+                        f"[WARNING] Could not read the IIIF image of {parent_id} ({err}); "
+                        "showing it without tiles for now (Groma tries again later)."
+                    )
+                self._iiif_failed[parent_id] = time.monotonic()
         self._iiif[parent_id] = iiif
         return iiif
 

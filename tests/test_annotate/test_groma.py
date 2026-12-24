@@ -1296,3 +1296,25 @@ def test_blind_label_after_suggestion_shown(map_dfs):
         None, {"kind": "label", "cells": cells(fresh, blue[3:4]), "label": 1}, []
     )
     assert fresh.patch_df.loc[blue[3], "source"] == "human_blind"
+
+
+def test_iiif_parent_tried_again(map_dfs, monkeypatch, capsys):
+    import mapreader.annotate.groma as groma_module
+
+    calls = []
+
+    def flaky(url):
+        calls.append(url)
+        raise OSError("no network")
+
+    monkeypatch.setattr(groma_module, "IIIFImage", flaky)
+    parent_df = map_dfs[0]
+    parent_df["iiif_service"] = ["https://iiif.example.org/image/map1"]
+    groma = make_groma(map_dfs)
+    tries = len(calls)
+    assert groma._iiif_image("map_1.png") is None
+    assert len(calls) == tries  # not again straight away
+    groma.iiif_retry = 0
+    assert groma._iiif_image("map_1.png") is None
+    assert len(calls) == tries + 1
+    assert capsys.readouterr().out.count("Could not read the IIIF image") == 1
