@@ -352,8 +352,8 @@ There are a number of options for the ``model`` argument:
         MapReader will automatically download the model and its corresponding image processor from the Hugging Face Hub using the `transformers <https://github.com/huggingface/transformers>`__ library.
 
         e.g. `This model <https://huggingface.co/davanstrien/autotrain-mapreader-5000-40830105612>`__ is based on our `*gold standard* dataset <https://huggingface.co/datasets/Livingwithmachines/MapReader_Data_SIGSPATIAL_2022>`__.
-        It can be loaded directly like this: 
-        
+        It can be loaded directly like this:
+
         .. code-block:: python
 
             #EXAMPLE

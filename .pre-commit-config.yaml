@@ -1,6 +1,15 @@
+# Runs locally (`pre-commit install`) and on every pull request through
+# pre-commit.ci (https://pre-commit.ci), which pushes formatting fixes to the
+# pull request itself.
+ci:
+  autofix_commit_msg: "Apply pre-commit fixes"
+  autofix_prs: true
+  autoupdate_commit_msg: "Update pre-commit hooks"
+  autoupdate_schedule: quarterly
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: "v4.4.0"
+    rev: "v6.0.0"
     hooks:
       - id: check-added-large-files
       - id: check-case-conflict
@@ -13,6 +22,8 @@ repos:
       - id: name-tests-test
         args: ["--pytest-test-first"]
       - id: requirements-txt-fixer
+        # detectron2 has to be listed before the text spotting packages that need it
+        exclude: ^text-requirements\.txt$
       - id: trailing-whitespace
 
   - repo: https://github.com/psf/black-pre-commit-mirror
@@ -29,6 +40,7 @@ repos:
 exclude: |
   (?x)^(
     conda/.*|
+    container/.*|
     worked_examples/.*|
     .*/__init__.py|
     tests/test_import.py

@@ -46,7 +46,7 @@ in the Google notes doc for each call.
 
    * - September 5, 2024, 4-5pm UK time
      - `Notes and Zoom link <https://docs.google.com/document/d/1zkrj-Bfofdzj9lbuP5yM58nY8_aGBUAqBlWPwb946XM/edit>`_
-   
+
    * - April 18, 2024, 4-5pm UK time
      - `April 2024 document <https://docs.google.com/document/d/1CJFzwQzg9ZgviKVr9T_yKAY_SIzC6tl-sEOyJlpWMnw/edit>`_
 

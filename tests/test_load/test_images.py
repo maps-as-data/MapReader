@@ -522,7 +522,9 @@ def test_patchify_pixels_skip_blank_rgb(sample_dir, tmp_path):
     patch_list = maps.list_patches()
     assert len(parent_list) == 1
     assert len(patch_list) == 5
-    assert os.path.isfile(f"{tmp_path}/patch-0-3-3-6-#cropped_blank_corners_rgb.tif#.png")
+    assert os.path.isfile(
+        f"{tmp_path}/patch-0-3-3-6-#cropped_blank_corners_rgb.tif#.png"
+    )
 
 
 def test_patchify_pixels_skip_blank_rgba(sample_dir, tmp_path):
@@ -532,7 +534,9 @@ def test_patchify_pixels_skip_blank_rgba(sample_dir, tmp_path):
     patch_list = maps.list_patches()
     assert len(parent_list) == 1
     assert len(patch_list) == 5
-    assert os.path.isfile(f"{tmp_path}/patch-0-3-3-6-#cropped_blank_corners_rgba.tif#.png")
+    assert os.path.isfile(
+        f"{tmp_path}/patch-0-3-3-6-#cropped_blank_corners_rgba.tif#.png"
+    )
 
 
 def test_patchify_pixels_square(sample_dir, image_id, tmp_path):
