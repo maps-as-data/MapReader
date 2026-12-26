@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+from collections.abc import Callable
 from decimal import Decimal
-from typing import Callable
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
@@ -111,7 +111,7 @@ class AnnotationsLoader:
             )
             self.label_col = label_col
 
-        if isinstance(annotations, (str, pathlib.Path)):
+        if isinstance(annotations, str | pathlib.Path):
             annotations = self._load_annotations_file(
                 annotations, delimiter, scramble_frame, reset_index
             )

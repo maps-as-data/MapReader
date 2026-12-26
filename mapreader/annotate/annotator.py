@@ -131,7 +131,7 @@ class Annotator:
         if labels is None:
             labels = []
         if patch_df is not None:
-            if isinstance(patch_df, (str, pathlib.Path)):
+            if isinstance(patch_df, str | pathlib.Path):
                 if re.search(r"\..?sv$", str(patch_df)):
                     patch_df = load_from_csv(
                         patch_df,
@@ -149,7 +149,7 @@ class Annotator:
                 )
 
         if parent_df is not None:
-            if isinstance(parent_df, (str, pathlib.Path)):
+            if isinstance(parent_df, str | pathlib.Path):
                 if re.search(r"\..?sv$", str(parent_df)):
                     parent_df = load_from_csv(
                         parent_df,
@@ -619,7 +619,7 @@ class Annotator:
         ]
 
         # zip them
-        image_list = list(zip(image_paths, dim_bools, border_bools))
+        image_list = list(zip(image_paths, dim_bools, border_bools, strict=True))
 
         # split them into rows
         per_row = len(deltas)

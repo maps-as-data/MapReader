@@ -60,10 +60,10 @@ class IIIFDownloader:
             )
 
         iiif_objs = []
-        for iiif_obj, iiif_version in zip(iiif, iiif_versions):
+        for iiif_obj, iiif_version in zip(iiif, iiif_versions, strict=True):
             if isinstance(iiif_obj, str):
                 iiif_obj = load_iiif_presentation(iiif_obj, iiif_version)
-            if isinstance(iiif_obj, (IIIFPresentation3, IIIFPresentation2)):
+            if isinstance(iiif_obj, IIIFPresentation3 | IIIFPresentation2):
                 iiif_objs.append(iiif_obj)
             else:
                 raise ValueError("[ERROR] Each `iiif` must be a string or IIIF object.")
@@ -77,7 +77,7 @@ class IIIFDownloader:
                 "[ERROR] Length of `iiif_uris` must match length of `iiif`."
             )
 
-        for iiif_obj, iiif_uri in zip(iiif_objs, iiif_uris):
+        for iiif_obj, iiif_uri in zip(iiif_objs, iiif_uris, strict=True):
             if not hasattr(iiif_obj, "id"):
                 if iiif_uri is not None:
                     iiif_obj.id = iiif_uri
@@ -199,7 +199,9 @@ class IIIFDownloader:
                     transform.GroundControlPoint(
                         resource_point[1], resource_point[0], gcp_point.x, gcp_point.y
                     )
-                    for resource_point, gcp_point in zip(resource_points, gcp_points)
+                    for resource_point, gcp_point in zip(
+                        resource_points, gcp_points, strict=True
+                    )
                 ]
             )
 
@@ -325,7 +327,7 @@ class IIIFDownloader:
         """
         if isinstance(iiif, str):
             iiif_obj = load_iiif_presentation(iiif, iiif_version)
-        elif isinstance(iiif, (IIIFPresentation3, IIIFPresentation2)):
+        elif isinstance(iiif, IIIFPresentation3 | IIIFPresentation2):
             iiif_obj = iiif
         else:
             raise ValueError("`iiif` must be a string or IIIF object.")

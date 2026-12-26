@@ -32,7 +32,7 @@ class ContextPostProcessor:
         labels_map: dict,
         delimiter: str = ",",
     ):
-        if isinstance(patch_df, (str, pathlib.Path)):
+        if isinstance(patch_df, str | pathlib.Path):
             if re.search(r"\..?sv$", str(patch_df)):
                 print(f'[INFO] Reading "{patch_df}"')
                 patch_df = load_from_csv(

@@ -48,7 +48,7 @@ class OcclusionAnalyzer:
         if isinstance(patch_df, pd.DataFrame):
             self.patch_df = patch_df
 
-        elif isinstance(patch_df, (str, pathlib.Path)):
+        elif isinstance(patch_df, str | pathlib.Path):
             if re.search(r"\..?sv$", str(patch_df)):
                 print(f'[INFO] Reading "{patch_df}"')
                 patch_df = load_from_csv(
