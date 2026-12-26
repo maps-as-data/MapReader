@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit (https://coderabbit.ai) reviews pull requests automatically.
+# This is a trial. The settings aim for few, useful comments: maintainers'
+# review time is short, so style nitpicks and extras are turned off.
+# Formatting is pre-commit's job, and reviewers come from CODEOWNERS.
+language: en-GB
+tone_instructions: >-
+  Be brief and concrete. Only comment on things that are likely to be wrong
+  or to break for users. Don't comment on formatting or naming.
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+
+  # The pull request template already asks the author for a summary and a
+  # "How to review this" section, so don't add another one to the description.
+  high_level_summary: false
+  collapse_walkthrough: true
+  changed_files_summary: true
+  estimate_code_review_effort: true
+  related_prs: true
+  sequence_diagrams: false
+  poem: false
+  in_progress_fortune: false
+  suggested_labels: false
+  suggested_reviewers: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # Also review stacked pull requests that target another branch.
+    base_branches: [".*"]
+    ignore_usernames: ["dependabot[bot]", "pre-commit-ci[bot]", "allcontributors[bot]"]
+
+  path_filters:
+    - "!changes/**"
+    - "!CHANGELOG.md"
+    - "!conda/**"
+    - "!worked_examples/**"
+    - "!**/*.ipynb"
+    - "!mapreader/_version.py"
+    - "!versioneer.py"
+    - "!tests/sample_files/**"
+
+  path_instructions:
+    - path: "mapreader/**/*.py"
+      instructions: >-
+        MapReader is used by humanities researchers on their own machines and
+        in notebooks, and supports Python 3.9 and later. Look for behaviour
+        changes users would notice, breaking changes to public arguments or
+        return values, files written outside the folder the user chose, and
+        loading of untrusted data (pickle, torch.load, unsafe YAML, shell
+        commands built from file names).
+    - path: "tests/**/*.py"
+      instructions: >-
+        Check that the tests exercise the change in the pull request and would
+        fail without it. Don't ask for more tests unless something is untested.
+    - path: "docs/**"
+      instructions: >-
+        The docs are reStructuredText built with Sphinx and are read by people
+        new to Python. Point out broken links or references, code examples that
+        don't match the current API, and steps that are out of order. Don't
+        comment on wording or style.
+    - path: ".github/workflows/**"
+      instructions: >-
+        Check permissions, untrusted input from pull requests (especially in
+        pull_request_target workflows), and that required check names don't
+        change by accident.
+
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: warning
+
+  tools:
+    ruff:
+      enabled: true
+      config_file: .ruff.toml
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+
+chat:
+  auto_reply: true
