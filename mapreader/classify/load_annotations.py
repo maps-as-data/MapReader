@@ -304,10 +304,10 @@ Number of annotations remaining: {len(self.annotations)}"
         try:
             img = Image.open(patch_path)
         except FileNotFoundError as e:
-            e.add_note(
+            raise FileNotFoundError(
                 f'[ERROR] File could not be found: "{patch_path}".\n\n\
 Please check your image paths in your annonations.csv file and update them if necessary.'
-            )
+            ) from e
 
         plt.imshow(img)
         plt.axis("off")
@@ -428,10 +428,10 @@ Please check your image paths in your annonations.csv file and update them if ne
                 try:
                     img = Image.open(patch_path)
                 except FileNotFoundError as e:
-                    e.add_note(
+                    raise FileNotFoundError(
                         f'[ERROR] File could not be found: "{patch_path}".\n\n\
 Please check your image paths and update them if necessary.'
-                    )
+                    ) from e
                 plt.imshow(img)
                 plt.xticks([])
                 plt.yticks([])

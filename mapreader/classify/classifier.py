@@ -1202,7 +1202,9 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         try:
             out = out.logits
         except AttributeError as err:
-            raise AttributeError(err.message)
+            raise AttributeError(
+                f"[ERROR] Model output of type {type(out).__name__} is not a tensor and has no ``logits`` attribute."
+            ) from err
         return out
 
     def _gen_epoch_msg(self, phase: str, epoch_msg: str) -> str:

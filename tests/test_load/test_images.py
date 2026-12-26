@@ -1151,3 +1151,17 @@ def test_load_csv(init_dataframes, image_id):
     maps.load_csv(parent_path=pathlib.Path("./parent_df.csv"), clear_images=True)
     assert len(maps.list_parents()) == 1
     assert len(maps.list_patches()) == 0
+
+
+def test_patchify_verbose_path(sample_dir, image_id, tmp_path, capfd):
+    maps = MapImages(f"{sample_dir}/{image_id}")
+    maps.patchify_all(patch_size=3, path_save=tmp_path, verbose=False)
+    out, _ = capfd.readouterr()
+    assert "Patchifying" not in out
+    assert os.path.relpath(f"{sample_dir}/{image_id}") not in out
+
+    maps = MapImages(f"{sample_dir}/{image_id}")
+    maps.patchify_all(patch_size=3, path_save=f"{tmp_path}/v", verbose=True)
+    out, _ = capfd.readouterr()
+    assert "Patchifying None" not in out
+    assert f"Patchifying {os.path.relpath(f'{sample_dir}/{image_id}')}" in out
