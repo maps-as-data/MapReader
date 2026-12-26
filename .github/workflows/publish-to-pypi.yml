@@ -37,3 +37,32 @@ jobs:
       with:
         user: __token__
         password: ${{ secrets.PYPI_API_TOKEN }}
+
+  github-release:
+    name: Create GitHub release
+    # Runs after the upload, so a release is only created for versions that are on PyPI
+    needs: build-and-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v7
+    - name: Get release notes from the changelog
+      run: |
+        awk -v heading="## [${GITHUB_REF_NAME}]" '
+          index($0, heading) == 1 { found = 1; next }
+          found && /^## / { exit }
+          found { print }
+        ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+    - name: Create release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          echo "$GITHUB_REF_NAME already has a release"
+        elif grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        else
+          echo "::warning::No entry for $GITHUB_REF_NAME in CHANGELOG.md, so the release notes list the merged pull requests instead"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        fi
