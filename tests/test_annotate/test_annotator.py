@@ -4,6 +4,7 @@ import os
 import pathlib
 import shutil
 
+import pandas as pd
 import pytest
 
 from mapreader import Annotator, loader
@@ -281,6 +282,21 @@ def test_fpaths_metadata_filenotfound_error(load_dfs, sample_dir):
             patch_paths=f"{tmp_path}/patches/*png",
             parent_paths=f"{sample_dir}/cropped_74488689.png",
             metadata_path="fake_df.csv",
+        )
+
+
+def test_fpaths_metadata_missing_info_error(load_dfs, sample_dir):
+    # the metadata file exists but has no row for the parent image
+    _, _, tmp_path = load_dfs
+    metadata_path = f"{tmp_path}/other_metadata.csv"
+    pd.DataFrame({"name": ["other_map.png"], "published_date": [1900]}).to_csv(
+        metadata_path
+    )
+    with pytest.raises(ValueError, match="Metadata is missing information for"):
+        Annotator(
+            patch_paths=f"{tmp_path}/patches/*png",
+            parent_paths=f"{sample_dir}/cropped_74488689.png",
+            metadata_path=metadata_path,
         )
 
 
