@@ -95,9 +95,4 @@ setuptools.setup(
         "Topic :: Software Development :: Libraries :: Python Modules",
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
     ],
-    entry_points={
-        "console_scripts": [
-            "mapreader = mapreader:print_version",
-        ],
-    },
 )
