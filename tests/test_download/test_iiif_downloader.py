@@ -324,3 +324,70 @@ def test_save_map_unknown_class_error(tmp_path, mock_download_image, mock_get_ma
             iiif_version=2,
             path_save=tmp_path,
         )
+
+
+def test_save_maps_metadata_loadable(tmp_path, mock_download_image, mock_get_manifest):
+    from mapreader import loader
+
+    files = ["annotationpage3.json", "annotation3.json", "manifest2.json"]
+    versions = [3, 3, 2]
+    downloader = IIIFDownloader(
+        files,
+        iiif_versions=versions,
+        iiif_uris=[
+            "https://annotations.allmaps.org/manifests/a0d6d3379cfd9f0a",
+            None,
+            None,
+        ],
+    )
+    downloader.save_maps(path_save=tmp_path)
+
+    metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+    assert {"name", "id", "iiif_uri", "iiif_image_id", "masked"}.issubset(
+        metadata.columns
+    )
+    # one row per file written, masked pngs included
+    pngs = {f for f in os.listdir(tmp_path) if f.endswith(".png")}
+    assert set(metadata["name"]) == pngs
+    assert len(metadata) == len(pngs)
+    masked = metadata.set_index("name")["masked"]
+    assert masked["5cf13f6681d355e3_masked.png"]
+    assert not masked["5cf13f6681d355e3.png"]
+    assert not masked["g3974am.g3974am_g000031927.seq-1..png"]
+
+    my_files = loader(f"{tmp_path}/*.png")
+    my_files.add_metadata(f"{tmp_path}/metadata.csv")
+    parent_df, _ = my_files.convert_images()
+    assert "iiif_image_id" in parent_df.columns
+    assert parent_df["iiif_image_id"].notna().all()
+    assert (
+        parent_df.loc["5cf13f6681d355e3_masked.png", "iiif_image_id"]
+        == parent_df.loc["5cf13f6681d355e3.png", "iiif_image_id"]
+    )
+
+
+def test_save_maps_legacy_metadata(tmp_path, mock_download_image, mock_get_manifest):
+    downloader = IIIFDownloader(
+        "manifest2.json",
+        iiif_versions=2,
+    )
+    downloader.save_maps(path_save=tmp_path)
+    new_metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+
+    # rewrite metadata.csv in the old format (``filename`` without extension)
+    legacy = pd.DataFrame(
+        {
+            "filename": new_metadata["id"],
+            "iiif_uri": new_metadata["iiif_uri"],
+            "iiif_image_id": new_metadata["iiif_image_id"],
+        }
+    )
+    legacy.to_csv(tmp_path / "metadata.csv")
+
+    # re-running over existing files converts the old metadata
+    downloader.save_maps(path_save=tmp_path)
+    metadata = pd.read_csv(tmp_path / "metadata.csv", index_col=0)
+    assert "filename" not in metadata.columns
+    assert len(metadata) == len(new_metadata)
+    assert set(metadata["name"]) == set(new_metadata["name"])
+    assert set(metadata["iiif_image_id"]) == set(new_metadata["iiif_image_id"])
