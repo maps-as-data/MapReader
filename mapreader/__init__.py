@@ -75,7 +75,6 @@ __all__ = [
     "ContextPostProcessor",
     "OcclusionAnalyzer",
     "geo_utils",
-    "print_version",
 ]
 
 
@@ -126,8 +125,3 @@ if TYPE_CHECKING:  # pragma: no cover
     from mapreader.spot_text.dptext_detr_runner import DPTextDETRRunner  # noqa: F401
     from mapreader.spot_text.maptext_runner import MapTextRunner  # noqa: F401
     from mapreader.spot_text.wordspotter_runner import WordSpotterRunner  # noqa: F401
-
-
-def print_version():
-    """Print the current version of mapreader."""
-    print(__version__)
