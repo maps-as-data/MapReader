@@ -334,6 +334,8 @@ This will create a folder called "my_preds" and save the patch, parent and geore
 
 As above, you can use the ``centroid=True`` argument to save the centroid of the bounding box instead of the full polygon.
 
+.. _saving-iiif-annotations:
+
 Saving to IIIF Web Annotations
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -348,6 +350,8 @@ This is done using the ``to_iiif_annotations`` method:
 
 This will save a JSON file containing one annotation per text prediction, with text polygon saved in pixel coordinates and the predicted text, confidence score and text line in the annotation body.
 Each annotation's ``target`` links back to the source IIIF image service, so the output can be combined with a georeferencing annotation (e.g. from `Allmaps <https://allmaps.org/>`__) to project the predictions into real-world coordinates downstream.
+
+To view the annotations on top of the original map in a IIIF viewer, see :doc:`/using-mapreader/viewing-iiif-annotations`.
 
 To put the annotations on a web map, on top of a modern basemap, see :doc:`/using-mapreader/viewing-iiif-annotations-leaflet`.
 
