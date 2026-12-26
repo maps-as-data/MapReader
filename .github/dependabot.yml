@@ -5,7 +5,8 @@
 
 version: 2
 updates:
-  - package-ecosystem: "pip"
+  # uv: updates pyproject.toml and uv.lock together, keeping them in sync
+  - package-ecosystem: "uv"
     directory: "/" # Location of package manifests
     schedule:
       interval: "monthly"

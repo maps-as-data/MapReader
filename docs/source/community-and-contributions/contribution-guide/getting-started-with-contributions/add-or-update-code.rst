@@ -28,9 +28,27 @@ To ensure you have all the required dependencies for development, in your develo
 
     git clone https://github.com/maps-as-data/MapReader.git
     cd MapReader
-    uv venv --python 3.12
+    uv sync
     source .venv/bin/activate
-    uv pip install -e ".[dev]"
+
+``uv sync`` creates a ``.venv`` with MapReader and the ``dev`` dependency group, using the versions pinned in ``uv.lock``.
+Add ``--group text`` to include the text spotting dependencies.
+
+On Linux, ``uv sync`` installs the CPU-only build of PyTorch.
+To use a GPU, swap in a CUDA build after syncing (use the torch/torchvision versions from ``uv.lock``):
+
+.. code-block:: bash
+
+    uv pip install --torch-backend=auto --reinstall-package torch --reinstall-package torchvision torch==2.12.0 torchvision==0.27.0
+
+The text spotting packages compile their C++/CUDA extensions against whichever PyTorch is installed when they are built, so ``uv sync --group text`` with CPU PyTorch gives CPU-only extensions.
+After switching to CUDA PyTorch, rebuild them (this needs the CUDA toolkit, i.e. ``nvcc``):
+
+.. code-block:: bash
+
+    FORCE_CUDA=1 uv pip install --no-config --no-build-isolation --no-deps --reinstall -r text-requirements.txt
+
+``uv sync`` and ``uv run`` put the locked CPU PyTorch back, so from then on use ``uv run --no-sync`` (or set ``UV_NO_SYNC=1``).
 
 This will install MapReader in development mode, which means you can make changes to the code and see the effects without having to reinstall the package.
 
@@ -47,7 +65,7 @@ When making your changes, please:
 - Try to use the numpy-style docstrings (as per `this link <https://numpydoc.readthedocs.io/en/latest/format.html#>`__).
 - Ensure all docstrings are kept up to date and reflect any changes to code functionality you have made.
 - Add and run tests for your code.
-- If you add new dependencies, add these to our ``setup.py``.
+- If you add new dependencies, add these to ``pyproject.toml`` (for example with ``uv add <package>``) and commit the updated ``uv.lock``.
 - If possible, update the MapReader user guide and worked examples to reflect your changes.
 
 When you are done making changes, please:
