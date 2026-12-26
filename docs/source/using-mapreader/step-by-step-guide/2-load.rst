@@ -7,6 +7,17 @@ Load
 
 MapReader's ``Load`` subpackage is used to load, visualize and patchify images (e.g. maps) saved locally.
 
+The clip below shows the steps on this page run in a Jupyter notebook: loading a map sheet, patchifying it and plotting the patches.
+It is a slice of the `one-inch maps worked example <https://github.com/maps-as-data/mapreader-examples/blob/main/notebooks/geospatial/classification_one_inch_maps/Pipeline.ipynb>`__.
+
+.. raw:: html
+
+    <video controls muted playsinline preload="metadata" width="100%"
+           aria-label="Running MapReader's loader, patchify_all, show_sample and show_patches in a Jupyter notebook">
+      <source src="../../_static/recordings/load-and-patchify.webm" type="video/webm">
+      Your browser can't play WebM video.
+    </video>
+
 Load images (and metadata)
 ----------------------------
 
