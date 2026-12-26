@@ -11,13 +11,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import xyzservices as xyz
-from PIL import Image
 from shapely import LineString, MultiPolygon, Polygon, from_wkt
 from shapely.strtree import STRtree
 from tqdm.auto import tqdm
 
 from mapreader import MapImages
 from mapreader.utils.iiif_annotations import build_web_annotation, save_web_annotations
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
 
 from .dataclasses import GeoPrediction, ParentPrediction, PatchPrediction
@@ -245,7 +245,7 @@ class DetRunner:
             The predictions for the image or the outputs from the model if `return_outputs` is True.
         """
         # load image
-        img = Image.open(img_path).convert("RGB")
+        img = open_image(img_path).convert("RGB")
         img_array = np.array(img)
 
         # run inference
@@ -719,7 +719,7 @@ class DetRunner:
                 f"[ERROR] {image_id} not found in patch or parent predictions. Check your ID is valid or try running `convert_to_parent_pixel_bounds` first."
             )
 
-        img = Image.open(image_path)
+        img = open_image(image_path)
 
         fig, ax = plt.subplots(figsize=figsize)
         ax.axis("off")
@@ -1103,7 +1103,7 @@ class DetRecRunner(DetRunner):
         else:
             raise ValueError(f"[ERROR] {parent_id} not found in parent predictions.")
 
-        img = Image.open(image_path)
+        img = open_image(image_path)
 
         fig, ax = plt.subplots(figsize=figsize)
         ax.axis("off")

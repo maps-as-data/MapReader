@@ -26,6 +26,7 @@ except ImportError:
     )
     parhugin_installed = False
 
+from mapreader.utils.image_io import open_image
 from mapreader.utils.load_frames import eval_dataframe, load_from_csv, load_from_geojson
 
 
@@ -206,7 +207,7 @@ class PatchDataset(Dataset):
         img_path = self.patch_df.iloc[idx][self.patch_paths_col]
 
         if os.path.exists(img_path):
-            img = Image.open(img_path).convert(self.image_mode)
+            img = open_image(img_path).convert(self.image_mode)
         else:
             raise ValueError(
                 f'[ERROR] "{img_path} cannot be found.\n\n\
@@ -256,7 +257,7 @@ Please check the image exists, your file paths are correct and that ``.patch_pat
         img_path = self.patch_df.iloc[idx][self.patch_paths_col]
 
         if os.path.exists(img_path):
-            img = Image.open(img_path).convert(self.image_mode)
+            img = open_image(img_path).convert(self.image_mode)
         else:
             raise ValueError(
                 f'[ERROR] "{img_path} cannot be found.\n\n\
@@ -663,7 +664,7 @@ class PatchContextDataset(PatchDataset):
         ):
             total_df[["min_x", "min_y", "max_x", "max_y"]] = [*total_df.pixel_bounds]
 
-        patch_image = Image.open(total_df.loc[id, self.patch_paths_col]).convert(
+        patch_image = open_image(total_df.loc[id, self.patch_paths_col]).convert(
             self.image_mode
         )
         patch_width, patch_height = (patch_image.width, patch_image.height)
@@ -720,7 +721,7 @@ class PatchContextDataset(PatchDataset):
         ]
         context_images = [
             (
-                Image.open(context_path).convert(self.image_mode)
+                open_image(context_path).convert(self.image_mode)
                 if context_path is not None
                 else self._get_empty_square((patch_width, patch_height))
             )
@@ -827,7 +828,7 @@ class PatchContextDataset(PatchDataset):
         if self.create_context:
             context_img = self.get_context_id(image_id, return_image=True)
         else:
-            context_img = Image.open(
+            context_img = open_image(
                 os.path.join(self.context_dir, os.path.basename(img_path))
             ).convert(self.image_mode)
 
