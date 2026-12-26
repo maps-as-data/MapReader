@@ -93,9 +93,6 @@ Documentation = "https://mapreader.readthedocs.io/"
 Source = "https://github.com/maps-as-data/MapReader"
 Changelog = "https://github.com/maps-as-data/MapReader/blob/main/CHANGELOG.md"
 
-[project.scripts]
-mapreader = "mapreader:print_version"
-
 # PEP 735 dependency groups: local/development only, never published to PyPI.
 [dependency-groups]
 # Installed by default by `uv sync`. Mirrors the `dev` extra.

@@ -64,9 +64,3 @@ except ImportError:  # pragma: no cover - source tree that was never installed
         __version__ = _pkg_version("mapreader")
     except Exception:
         __version__ = "unknown"
-
-import mapreader
-
-def print_version():
-    """Print the current version of mapreader."""
-    print(mapreader.__version__)
