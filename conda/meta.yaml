@@ -16,10 +16,6 @@ build:
   # Now build the package itself
   - {{ PYTHON }} -m pip install --no-deps --ignore-installed -vv .
   
-#   entry_points:
-#     {% for entry in data['entry_points']['console_scripts'] %}
-#       - {{ entry.split('=')[0].strip() }} = {{ entry.split('=')[1].strip() }}
-#     {% endfor %}
   
 
 requirements:

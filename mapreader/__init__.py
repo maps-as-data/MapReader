@@ -57,9 +57,3 @@ from mapreader.load import geo_utils
 # version
 from . import _version
 __version__ = _version.get_versions()["version"]
-
-import mapreader
-
-def print_version():
-    """Print the current version of mapreader."""
-    print(mapreader.__version__)
