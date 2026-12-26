@@ -1,0 +1,36 @@
+---
+name: Label pull request size
+
+# Adds a "size: XS" to "size: XL" label from the number of changed lines,
+# so reviewers can find small pull requests quickly.
+# pull_request_target lets this label pull requests from forks. It is safe here
+# because the job never checks out or runs code from the pull request.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  size-label:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const changed = pr.additions + pr.deletions;
+            // Upper bounds (exclusive) on changed lines
+            const sizes = [["XS", 10], ["S", 50], ["M", 200], ["L", 500], ["XL", Infinity]];
+            const want = `size: ${sizes.find(([, max]) => changed < max)[0]}`;
+            const { owner, repo } = context.repo;
+            const current = pr.labels.map((l) => l.name).filter((n) => n.startsWith("size: "));
+            for (const name of current.filter((n) => n !== want)) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name });
+            }
+            if (!current.includes(want)) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [want] });
+            }
+            core.info(`${changed} changed lines: ${want}`);
