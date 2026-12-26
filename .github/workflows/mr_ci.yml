@@ -71,6 +71,9 @@ jobs:
           python -m black --diff ./tests/
 
       - name: Test with pytest
+        env:
+          # draw plots without a GUI; Tk is unreliable on the Windows runners
+          MPLBACKEND: Agg
         run: |
           python -m pytest ./tests --ignore=tests/test_text_spotting/ --durations=15
 

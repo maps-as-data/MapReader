@@ -14,7 +14,6 @@ from ast import literal_eval
 from glob import glob
 from typing import Literal
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import PIL
@@ -542,6 +541,8 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         image_ids = list(self.images[tree_level].keys())
         num_samples = min(len(image_ids), num_samples)
         sample_image_ids = random.sample(image_ids, k=num_samples)
+
+        import matplotlib.pyplot as plt
 
         figsize = kwargs.get("figsize", (15, num_samples * 2))
         plt.figure(figsize=figsize)
@@ -1881,6 +1882,8 @@ See https://pillow.readthedocs.io/en/stable/handbook/concepts.html#modes for mor
         if style_kwargs is None:
             style_kwargs = {}
         style_kwargs.pop("alpha", None)  # remove alpha from style_kwargs, if present
+
+        import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=figsize)
         ax.axis("off")
