@@ -40,7 +40,7 @@ unit = "pixel"  # "pixel" or "meters"
 overlap = 0  # fraction of a patch, e.g. 0.1
 skip_blank = false
 
-# Labelling tasks are added by `mapreader annotate`, for example:
+# Settings for a labelling task, for example:
 #
 # [tasks.railspace]
 # labels = ["no", "railspace"]
