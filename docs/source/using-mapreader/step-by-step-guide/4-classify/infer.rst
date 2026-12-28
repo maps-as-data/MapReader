@@ -152,6 +152,33 @@ e.g. to save your predictions on the "infer" dataset:
     my_classifier.save_predictions(set_name="infer")
 
 
+Checking confidence
+^^^^^^^^^^^^^^^^^^^
+
+Each prediction has a confidence score, which is saved in the ``conf`` column.
+You can use these scores to decide which of your maps to check first.
+
+To plot the confidence scores for your predictions, use the ``plot_confidence`` function:
+
+.. code-block:: python
+
+    from mapreader import plot_confidence
+
+    plot_confidence("infer_predictions_patch_df.csv", labels="railspace", min_conf=0.8)
+
+To find the maps with the highest share of uncertain predictions, use the ``summarise_confidence`` function:
+
+.. code-block:: python
+
+    from mapreader import summarise_confidence
+
+    summarise_confidence("infer_predictions_patch_df.csv", labels="railspace", min_conf=0.8)
+
+This returns a DataFrame with one row per map, starting with the map with the highest share of patches below ``min_conf``.
+By default, maps with fewer than 50 patches are left out. You can change this using the ``min_patches`` argument.
+
+.. note:: High confidence does not mean that a prediction is correct. To measure how accurate your model is, you will need to use a labelled test set.
+
 Saving to IIIF Web Annotations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

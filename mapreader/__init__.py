@@ -47,6 +47,7 @@ except ImportError:
 
 
 # post process
+from mapreader.process.confidence import plot_confidence, summarise_confidence
 from mapreader.process.context_post_process import ContextPostProcessor
 from mapreader.process.occlusion_analysis import OcclusionAnalyzer
 
