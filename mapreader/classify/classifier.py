@@ -7,6 +7,7 @@ import random
 import socket
 import sys
 import time
+from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
@@ -1682,6 +1683,9 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         ``joblib.dump`` function. The object's ``model`` attribute is excluded
         from this dictionary and saved separately using the ``torch.save``
         function, with a filename derived from the original ``save_path``.
+        The names of the model parameters the optimizer works on are saved
+        with the object, so that :meth:`load` can link the optimizer to the
+        loaded model.
         """
         if os.path.isfile(save_path):
             if force:
@@ -1697,6 +1701,17 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         obj2write = copy.deepcopy(self.__dict__)
         mymodel = obj2write["model"]
         del obj2write["model"]
+
+        # Record which model parameter each optimizer parameter is, so that ``load``
+        # can link the optimizer to the loaded model again
+        if obj2write.get("optimizer") is not None:
+            param_names = {
+                id(param): name for name, param in mymodel.named_parameters()
+            }
+            obj2write["optimizer_param_names"] = [
+                [param_names.get(id(param)) for param in group["params"]]
+                for group in obj2write["optimizer"].param_groups
+            ]
 
         os.makedirs(par_name, exist_ok=True)
         with open(save_path, "wb") as myfile:
@@ -1889,6 +1904,64 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
             self.model = self.model.to(mydevice)
         except:
             pass
+
+        optimizer_param_names = self.__dict__.pop("optimizer_param_names", None)
+        if getattr(self, "optimizer", None) is not None:
+            if optimizer_param_names is None:
+                print(
+                    "[WARNING] This file was saved by an earlier version of MapReader, so its optimizer is not linked to the loaded model. "
+                    "Run ``initialize_optimizer`` (and ``initialize_scheduler``) again before training further."
+                )
+            else:
+                self._link_optimizer_to_model(optimizer_param_names)
+
+    def _link_optimizer_to_model(self, optimizer_param_names: list[list[str]]) -> None:
+        """Point the optimizer at the parameters of ``self.model``.
+
+        The optimizer and the model are saved and loaded separately (see
+        :meth:`save`), so after loading, the optimizer holds copies of the
+        parameters rather than the model's own. This swaps in the model's
+        parameters, keeping the optimizer's state (e.g. Adam's moment estimates).
+        The scheduler keeps working as it holds the same optimizer.
+
+        Parameters
+        ----------
+        optimizer_param_names : list of list of str
+            For each of the optimizer's parameter groups, the name of the model
+            parameter behind each of its parameters, as recorded by :meth:`save`.
+        """
+        model_params = dict(self.model.named_parameters())
+        missing = [
+            name
+            for names in optimizer_param_names
+            for name in names
+            if name not in model_params
+        ]
+        if missing:
+            print(
+                f"[WARNING] The optimizer works on parameters not found in the model ({len(missing)}), so it was not linked to the loaded model. "
+                "Run ``initialize_optimizer`` (and ``initialize_scheduler``) again before training further."
+            )
+            return
+
+        old_state = self.optimizer.state
+        new_state = defaultdict(dict)
+        for group, names in zip(self.optimizer.param_groups, optimizer_param_names):
+            new_params = []
+            for old_param, name in zip(group["params"], names):
+                new_param = model_params[name]
+                if old_param in old_state:
+                    new_state[new_param] = {
+                        key: (
+                            value.to(new_param.device)
+                            if torch.is_tensor(value) and key != "step"
+                            else value
+                        )
+                        for key, value in old_state[old_param].items()
+                    }
+                new_params.append(new_param)
+            group["params"] = new_params
+        self.optimizer.state = new_state
 
     def _set_up_print_colors(self):
         """Private function, setting color attributes on the object."""

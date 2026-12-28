@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -303,6 +304,87 @@ def test_load_w_dataloaders(inputs, sample_dir):
     )
     assert classifier.labels_map == annots.labels_map
     assert isinstance(classifier.model, models.ResNet)
+
+
+def _tiny_classifier():
+    model = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3, 2))
+    return ClassifierContainer(model, labels_map={0: "a", 1: "b"})
+
+
+def _optimizer_step(classifier):
+    classifier.optimizer.zero_grad()
+    classifier.model(torch.ones(4, 3, 1, 1)).sum().backward()
+    classifier.optimizer.step()
+
+
+def _model_param_ids(classifier):
+    return {id(param) for param in classifier.model.parameters()}
+
+
+def _optimizer_param_ids(classifier):
+    return {
+        id(param)
+        for group in classifier.optimizer.param_groups
+        for param in group["params"]
+    }
+
+
+def test_load_links_optimizer(tmp_path):
+    classifier = _tiny_classifier()
+    classifier.initialize_optimizer()
+    classifier.initialize_scheduler()
+    _optimizer_step(classifier)  # so the optimizer has state to keep
+    classifier.save(f"{tmp_path}/test.pkl")
+    exp_avgs = [
+        classifier.optimizer.state[param]["exp_avg"].clone()
+        for param in classifier.model.parameters()
+    ]
+
+    loaded = ClassifierContainer(None, None, None, load_path=f"{tmp_path}/test.pkl")
+    assert not hasattr(loaded, "optimizer_param_names")
+    assert _optimizer_param_ids(loaded) == _model_param_ids(loaded)
+    assert loaded.scheduler.optimizer is loaded.optimizer
+    for param, exp_avg in zip(loaded.model.parameters(), exp_avgs):
+        assert torch.equal(loaded.optimizer.state[param]["exp_avg"], exp_avg)
+
+    before = [param.detach().clone() for param in loaded.model.parameters()]
+    _optimizer_step(loaded)
+    assert any(not torch.equal(a, b) for a, b in zip(before, loaded.model.parameters()))
+
+
+def test_load_links_optimizer_layerwise_lrs(tmp_path):
+    classifier = _tiny_classifier()
+    params2optimize = classifier.generate_layerwise_lrs(min_lr=1e-4, max_lr=1e-3)
+    classifier.initialize_optimizer(params2optimize=params2optimize)
+    classifier.save(f"{tmp_path}/test.pkl")
+
+    loaded = ClassifierContainer(None, None, None, load_path=f"{tmp_path}/test.pkl")
+    assert len(loaded.optimizer.param_groups) == 2
+    assert _optimizer_param_ids(loaded) == _model_param_ids(loaded)
+
+
+def test_load_earlier_file(tmp_path, capfd):
+    # files saved before the optimizer's parameter names were recorded
+    classifier = _tiny_classifier()
+    classifier.initialize_optimizer()
+    classifier.save(f"{tmp_path}/test.pkl")
+    obj = joblib.load(f"{tmp_path}/test.pkl")
+    del obj["optimizer_param_names"]
+    joblib.dump(obj, f"{tmp_path}/test.pkl")
+
+    loaded = ClassifierContainer(None, None, None, load_path=f"{tmp_path}/test.pkl")
+    out, _ = capfd.readouterr()
+    assert "[WARNING] This file was saved by an earlier version" in out
+    assert not _optimizer_param_ids(loaded) & _model_param_ids(loaded)
+
+
+def test_load_no_optimizer(tmp_path, capfd):
+    classifier = _tiny_classifier()
+    classifier.save(f"{tmp_path}/test.pkl")
+    loaded = ClassifierContainer(None, None, None, load_path=f"{tmp_path}/test.pkl")
+    out, _ = capfd.readouterr()
+    assert loaded.optimizer is None
+    assert "[WARNING]" not in out
 
 
 def test_init_load(inputs, load_classifier):
