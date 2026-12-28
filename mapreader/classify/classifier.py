@@ -886,8 +886,20 @@ Use ``torch.optim.lr_scheduler`` directly and then the ``add_scheduler`` method 
         except KeyboardInterrupt:
             print("[INFO] Exiting...")
             if os.path.isfile(self.tmp_save_filename):
-                print(f'[INFO] Loading "{self.tmp_save_filename}" as model.')
-                self.load(self.tmp_save_filename, remove_after_load=remove_after_load)
+                tmp_save_filename = self.tmp_save_filename
+                print(f'[INFO] Loading "{tmp_save_filename}" as model.')
+                self.load(tmp_save_filename)
+                if remove_after_load:
+                    # remove the checkpoint and the model files saved alongside it
+                    par_name = os.path.dirname(tmp_save_filename)
+                    base_name = os.path.basename(tmp_save_filename)
+                    for fname in [
+                        base_name,
+                        f"model_{base_name}",
+                        f"model_state_dict_{base_name}",
+                    ]:
+                        if os.path.isfile(os.path.join(par_name, fname)):
+                            os.remove(os.path.join(par_name, fname))
             else:
                 print("[INFO] No checkpoint file found - model has not been updated.")
 
