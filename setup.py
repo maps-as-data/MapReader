@@ -65,6 +65,8 @@ setuptools.setup(
         "xyzservices>=2024.9.0",
         "piffle>=0.7.0",
         "lxml",
+        "click>=8.0.0,<9.0.0",
+        "tomli>=1.1.0; python_version < '3.11'",
     ],
     extras_require={
         "dev": [
@@ -95,4 +97,9 @@ setuptools.setup(
         "Topic :: Software Development :: Libraries :: Python Modules",
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
     ],
+    entry_points={
+        "console_scripts": [
+            "mapreader = mapreader.cli.commands:main",
+        ],
+    },
 )
