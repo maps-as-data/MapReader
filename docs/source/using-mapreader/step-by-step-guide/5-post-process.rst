@@ -1,12 +1,13 @@
 Post-processing
 ================
 
-MapReader post-processing's sub-package currently contains two post-processing methods:
+MapReader post-processing's sub-package currently contains three post-processing methods:
 
 1. Context based post-processing - for improving predictions of continuous features such as railways, roads, coastlines, etc.
-2. Occlusion analysis - for better understanding the model's predictions.
+2. Removing repeated patches - for counting each place only once when your maps overlap.
+3. Occlusion analysis - for better understanding the model's predictions.
 
-For both of these methods, you will need to have saved the predictions following the instructions in :doc:`/using-mapreader/step-by-step-guide/4-classify`.
+For all of these methods, you will need to have saved the predictions following the instructions in :doc:`/using-mapreader/step-by-step-guide/4-classify`.
 
 Context Post-processing
 -----------------------
@@ -99,6 +100,58 @@ Finally, to save your outputs to a csv file, you can do the following:
 .. code-block:: python
 
     patches.to_csv("path/to/save/updated_predictions.csv")
+
+
+Removing repeated patches
+-------------------------
+
+If your maps overlap (e.g. neighbouring sheets which share an edge, or two editions of the same sheet), some places will be covered by more than one patch.
+These places will be counted more than once in any totals or maps you make from your predictions.
+
+To keep only one patch for each place, you can use the ``deduplicate_patches`` function:
+
+.. code-block:: python
+
+    from mapreader import deduplicate_patches
+
+    patches = deduplicate_patches(
+        patch_df="path/to/predictions.csv", # or .geojson
+        parent_df="path/to/parent_df.csv",
+    )
+
+or, if you have already loaded your predictions and parent images into DataFrames, you can pass these directly.
+
+This removes a patch if its centre falls on a patch from a preferred map.
+By default, the newest map is preferred, using the ``published_date`` column in your ``parent_df``.
+If your dates are in a different column, you can specify this using the ``date_col`` argument.
+
+You can choose which map to prefer using the ``keep`` argument:
+
+- ``"newest"`` (default) - the map with the latest date.
+- ``"oldest"`` - the map with the earliest date.
+- ``"first"`` - the map which appears first in your predictions. This does not need any dates.
+
+e.g. to prefer the oldest map:
+
+.. code-block:: python
+
+    patches = deduplicate_patches(
+        patch_df="path/to/predictions.csv",
+        parent_df="path/to/parent_df.csv",
+        keep="oldest",
+    )
+
+.. note:: Your patches must be georeferenced. If they are not, you will need to add coordinates to your maps before creating your patches.
+
+.. note:: If you are also using the context post-processing, you should run it first, as it needs all of the patches surrounding each patch.
+
+.. note:: If you have maps from different dates because you want to compare them, you should not use this function on all of them at once. Instead, run it separately for each set of maps.
+
+Finally, to save your outputs to a csv file, you can do the following:
+
+.. code-block:: python
+
+    patches.to_csv("path/to/save/deduplicated_predictions.csv")
 
 
 Occlusion Analysis
