@@ -25,6 +25,7 @@ setuptools.setup(
     download_url="https://github.com/Living-with-machines/MapReader/archive/refs/heads/main.zip",
     packages=setuptools.find_packages(),
     include_package_data=True,
+    package_data={"mapreader.annotate": ["static/*"]},
     platforms="OS Independent",
     python_requires=">=3.10",
     install_requires=[
@@ -43,6 +44,7 @@ setuptools.setup(
         "jupyter>=1.0.0,<2.0.0",
         "ipykernel>=6.5.1,<8.0.0",
         "ipywidgets>=8.0.0,<9.0.0",
+        "anywidget>=0.9.0,<1.0.0",
         "ipyannotate==0.1.0-beta.0",
         "Cython>=0.29.24,<4.0.0",
         "PyYAML>=6.0,<7.0",

@@ -125,6 +125,20 @@ def test_load_df(sample_dir):
     assert annots.labels_map == {0: "no", 1: "railspace"}
 
 
+def test_load_leaves_out_accepted(sample_dir):
+    df = pd.read_csv(f"{sample_dir}/test_annots.csv", sep=",", index_col=0)
+    df["source"] = "human"
+    df.iloc[:10, df.columns.get_loc("source")] = "accepted"
+    annots = AnnotationsLoader()
+    annots.load(df, remove_broken=False, ignore_broken=True)
+    assert len(annots.annotations) == 71
+    assert (annots.annotations["source"] == "human").all()
+
+    annots = AnnotationsLoader()
+    annots.load(df, remove_broken=False, ignore_broken=True, include_accepted=True)
+    assert len(annots.annotations) == 81
+
+
 def test_load_csv_pathlib(sample_dir):
     annots = AnnotationsLoader()
     annots.load(

@@ -16,6 +16,7 @@ from mapreader.load.loader import load_patches
 
 # annotate
 from mapreader.annotate.annotator import Annotator
+from mapreader.annotate.groma import Groma
 
 # classify
 from mapreader.classify.load_annotations import AnnotationsLoader
