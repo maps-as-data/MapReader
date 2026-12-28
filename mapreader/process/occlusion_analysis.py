@@ -89,6 +89,7 @@ class OcclusionAnalyzer:
         else:
             raise ValueError("[ERROR] Please pass ``model`` as a string or nn.Module.")
         # set model to evaluation mode
+        self.model.to(self.device)
         self.model.eval()
 
         if transform == "default":
@@ -164,6 +165,7 @@ class OcclusionAnalyzer:
         save: bool = False,
         path_save: str = "./occlusion_analysis/",
         block_size: int = 14,
+        batch_size: int = 16,
     ):
         """Run occlusion analysis on a sample of patches for a given label.
 
@@ -180,6 +182,9 @@ class OcclusionAnalyzer:
             The path to save the occlusion analysis images to. By default, "./occlusion_analysis/".
         block_size : int
             The size of the occlusion block. By default, 14.
+        batch_size : int
+            The number of occluded images passed to the model at once.
+            Lower it if you run out of memory. By default, 16.
         """
         if self.loss_fn is None:
             raise ValueError(
@@ -206,7 +211,11 @@ class OcclusionAnalyzer:
 
             for patch_id in tqdm(patch_ids):
                 self._generate_area_importance_heatmap_with_occlusions(
-                    patch_id, save=save, path_save=path_save, block_size=block_size
+                    patch_id,
+                    save=save,
+                    path_save=path_save,
+                    block_size=block_size,
+                    batch_size=batch_size,
                 )
 
         else:
@@ -215,7 +224,11 @@ class OcclusionAnalyzer:
             for patch_id in tqdm(patch_ids):
                 results.append(
                     self._generate_area_importance_heatmap_with_occlusions(
-                        patch_id, save=save, path_save=path_save, block_size=block_size
+                        patch_id,
+                        save=save,
+                        path_save=path_save,
+                        block_size=block_size,
+                        batch_size=batch_size,
                     )
                 )
             return results
@@ -226,7 +239,12 @@ class OcclusionAnalyzer:
         return image
 
     def _generate_area_importance_heatmap_with_occlusions(
-        self, image_id: str, save: bool, path_save: str, block_size: int = 14
+        self,
+        image_id: str,
+        save: bool,
+        path_save: str,
+        block_size: int = 14,
+        batch_size: int = 16,
     ):
         """
         Generates an area importance heatmap with occlusions for a given image.
@@ -242,6 +260,8 @@ class OcclusionAnalyzer:
             The path to save the heatmap to.
         block_size : int
             The size of the occlusion block.
+        batch_size : int
+            The number of occluded images passed to the model at once.
 
         Returns
         -------
@@ -253,8 +273,9 @@ class OcclusionAnalyzer:
         image = Image.open(image_path).convert("RGB")
 
         # preprocess the image and get the real prediction
-        image_tensor = self._preprocess_image(image)
-        gt_prediction = self.model(image_tensor)
+        image_tensor = self._preprocess_image(image).to(self.device)
+        with torch.no_grad():
+            gt_prediction = self.model(image_tensor)
 
         image = np.array(image)
         height, width, _ = image.shape
@@ -263,10 +284,16 @@ class OcclusionAnalyzer:
         columns = width // block_size
         rows = height // block_size
 
-        heatmap = np.zeros((columns, rows))
+        heatmap = np.zeros((rows, columns))
 
-        for row in range(rows):
-            for column in range(columns):
+        blocks = [(row, column) for row in range(rows) for column in range(columns)]
+
+        # pass the occluded images to the model in batches
+        for i in range(0, len(blocks), batch_size):
+            batch_blocks = blocks[i : i + batch_size]
+            batch = []
+
+            for row, column in batch_blocks:
                 # add occlusion to the image
                 x = column * block_size
                 y = row * block_size
@@ -281,10 +308,17 @@ class OcclusionAnalyzer:
                 occluded_image[int(top) : int(bottom), int(left) : int(right)] = noise
                 occluded_image = Image.fromarray(occluded_image)
 
-                # preprocess the occluded image and get the prediction
-                image_tensor = self._preprocess_image(occluded_image)
-                prediction = self.model(image_tensor)
-                loss = round(float(self.loss_fn(prediction, gt_prediction).detach()), 4)
+                # preprocess the occluded image
+                batch.append(self._preprocess_image(occluded_image))
+
+            # get the predictions
+            with torch.no_grad():
+                predictions = self.model(torch.cat(batch).to(self.device))
+
+            for (row, column), prediction in zip(batch_blocks, predictions):
+                loss = round(
+                    float(self.loss_fn(prediction.unsqueeze(0), gt_prediction)), 4
+                )
 
                 # store the loss in the heatmap
                 heatmap[row, column] = loss
