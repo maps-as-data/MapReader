@@ -389,7 +389,7 @@ class ClassifierContainer:
         elif spacing.lower() in ["log", "geomspace"]:
             lrs = np.geomspace(min_lr, max_lr, len(list(self.model.named_parameters())))
         params2optimize = [
-            {"params": params, "learning rate": lr}
+            {"params": params, "lr": float(lr)}
             for (_, params), lr in zip(self.model.named_parameters(), lrs)
         ]
 
